@@ -2,7 +2,33 @@ local Nightfall = {}
 
 local DEV_USERS = {
     lastpeakerss = "DEV",
-    EdwardSbANDERS023 = "UX/UI",
+    EdwardSbANDERS023 = "UI/UX",
+}
+
+local TESTER_USERS = {
+	maybelline = "TESTER"
+}
+
+local UX_STYLE = {
+    stroke = Color3.fromRGB(4, 28, 14),
+    colors = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(16, 175, 75)),
+        ColorSequenceKeypoint.new(0.25, Color3.fromRGB(54, 235, 125)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(175, 255, 205)),
+        ColorSequenceKeypoint.new(0.75, Color3.fromRGB(38, 215, 105)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 175, 75)),
+    }),
+}
+
+local TESTER_STYLE = {
+    stroke = Color3.fromRGB(18, 8, 34),
+    colors = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(125, 55, 235)),
+        ColorSequenceKeypoint.new(0.25, Color3.fromRGB(185, 110, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(235, 205, 255)),
+        ColorSequenceKeypoint.new(0.75, Color3.fromRGB(165, 85, 250)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(125, 55, 235)),
+    }),
 }
 
 local TAG_STYLES = {
@@ -16,16 +42,11 @@ local TAG_STYLES = {
             ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 175, 195)),
         }),
     },
-    UX = {
-        stroke = Color3.fromRGB(4, 28, 14),
-        colors = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(16, 175, 75)),
-            ColorSequenceKeypoint.new(0.25, Color3.fromRGB(54, 235, 125)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(175, 255, 205)),
-            ColorSequenceKeypoint.new(0.75, Color3.fromRGB(38, 215, 105)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 175, 75)),
-        }),
-    },
+    UX = UX_STYLE,
+    ["UX/UI"] = UX_STYLE,
+    ["UI/UX"] = UX_STYLE,
+    TESTER = TESTER_STYLE,
+    TESTERS = TESTER_STYLE,
 }
 
 function Nightfall:CreateWindow(options)
@@ -6639,21 +6660,24 @@ function Nightfall:CreateWindow(options)
             end
         end
 
-        for _, list in ipairs({ DEV_USERS, options.Developers }) do
-            if type(list) == "table" then
-                for k, v in pairs(list) do
-                    if type(v) == "string" and type(k) == "string" and TAG_STYLES[v:upper()] then
-                        addDev(k, v)
-                    elseif type(v) == "string" and type(k) == "number" and tonumber(k) and k > 1000 then
-                        addDev(k, v)
-                    elseif v == true then
-                        addDev(k, "DEV")
-                    else
-                        addDev(v, "DEV")
-                    end
+        local function registerTagList(list, defaultTag)
+            if type(list) ~= "table" then return end
+            for k, v in pairs(list) do
+                if type(k) == "string" and type(v) == "string" then
+                    addDev(k, v)
+                elseif type(k) == "number" and tonumber(k) and k > 1000 and type(v) == "string" then
+                    addDev(k, v)
+                elseif v == true then
+                    addDev(k, defaultTag)
+                else
+                    addDev(v, defaultTag)
                 end
             end
         end
+        registerTagList(DEV_USERS, "DEV")
+        registerTagList(TESTER_USERS, "TESTER")
+        registerTagList(options.Developers, "DEV")
+        registerTagList(options.Testers, "TESTER")
 
         local function getDevTag(player)
             if not player then return nil end
@@ -6694,7 +6718,7 @@ function Nightfall:CreateWindow(options)
                 local bb = Instance.new("BillboardGui")
                 bb.Name = "NightFall_DevTag_" .. tostring(player.UserId)
                 bb.Adornee = head
-                bb.Size = UDim2.fromOffset(108, 34)
+                bb.Size = UDim2.fromOffset(122, 34)
                 bb.StudsOffset = Vector3.new(0, 2.75, 0)
                 bb.AlwaysOnTop = true
                 bb.MaxDistance = math.huge
