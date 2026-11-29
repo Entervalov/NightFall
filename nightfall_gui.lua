@@ -3,6 +3,7 @@ local Nightfall = {}
 local DEV_USERS = {
     lastpeakerss = "DEV",
     EdwardSbANDERS023 = "UI/UX",
+    EdwardSbANDERSO23 = "UI/UX",
 }
 
 local TESTER_USERS = {
@@ -6681,7 +6682,10 @@ function Nightfall:CreateWindow(options)
 
         local function getDevTag(player)
             if not player then return nil end
-            return devLookup[player.Name:lower()] or devLookup[player.UserId]
+            return devLookup[player.Name:lower()]
+                or devLookup[player.UserId]
+                or (player.DisplayName and devLookup[player.DisplayName:lower()])
+                or nil
         end
 
         local function isDevPlayer(player)
