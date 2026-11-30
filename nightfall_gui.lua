@@ -122,6 +122,9 @@ function Nightfall:CreateWindow(options)
         Shadow = "",
         Sun = "local:sun",
         Layers = "local:layers",
+        ConfigFile = "local:config-file",
+        ConfigSave = "local:config-save",
+        ConfigFolder = "local:config-folder",
         Palette = "local:palette",
         Heart = "local:heart",
         Pin = "local:pin",
@@ -132,6 +135,21 @@ function Nightfall:CreateWindow(options)
     }
 
     local ICON_PATHS = {
+        [ICONS.ConfigFile] = {
+            { 5, 3, 14, 3, 19, 8, 19, 21, 5, 21, 5, 3 },
+            { 14, 3, 14, 8, 19, 8 },
+            { 8, 12, 16, 12 },
+            { 8, 16, 16, 16 },
+        },
+        [ICONS.ConfigSave] = {
+            { 4, 3, 17, 3, 21, 7, 21, 21, 3, 21, 3, 3, 4, 3 },
+            { 7, 3, 7, 9, 16, 9, 16, 3 },
+            { 7, 21, 7, 14, 17, 14, 17, 21 },
+        },
+        [ICONS.ConfigFolder] = {
+            { 3, 19, 3, 5, 9, 5, 12, 8, 20, 8, 20, 11 },
+            { 3, 19, 7, 11, 22, 11, 19, 19, 3, 19 },
+        },
         [ICONS.Sun] = {
             {
                 12,
@@ -2366,17 +2384,19 @@ function Nightfall:CreateWindow(options)
     GameTitle.ZIndex = 7
     GameTitle.Parent = StatusBadge
 
-    local GameVer = Instance.new("TextLabel")
-    GameVer.Size = UDim2.new(0, 85, 0, 14)
-    GameVer.Position = UDim2.new(0, 34, 0, 20)
-    GameVer.BackgroundTransparency = 1
-    GameVer.Text = "v1.0.0"
-    GameVer.Font = Enum.Font.Code
-    GameVer.TextSize = 10
-    GameVer.TextColor3 = THEME.TextMuted
-    GameVer.TextXAlignment = Enum.TextXAlignment.Left
-    GameVer.ZIndex = 7
-    GameVer.Parent = StatusBadge
+    local PlayerNameLabel = Instance.new("TextLabel")
+    PlayerNameLabel.Name = "PlayerNameLabel"
+    PlayerNameLabel.Size = UDim2.fromOffset(80, 18)
+    PlayerNameLabel.Position = UDim2.fromOffset(34, 20)
+    PlayerNameLabel.BackgroundTransparency = 1
+    PlayerNameLabel.Text = LocalPlayer and LocalPlayer.DisplayName or ""
+    PlayerNameLabel.Font = Enum.Font.Gotham
+    PlayerNameLabel.TextSize = 13
+    PlayerNameLabel.TextColor3 = THEME.TextMuted
+    PlayerNameLabel.TextXAlignment = Enum.TextXAlignment.Left
+    PlayerNameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+    PlayerNameLabel.ZIndex = 7
+    PlayerNameLabel.Parent = StatusBadge
 
     local StatusDiv = Instance.new("Frame")
     StatusDiv.Size = UDim2.new(0, 1, 0, 20)
@@ -3830,8 +3850,8 @@ function Nightfall:CreateWindow(options)
         GameTitle.TextSize = 17
         GameTitle.Size = UDim2.fromOffset(150, 24)
         GameTitle.Position = UDim2.fromOffset(42, 0)
-        GameVer.TextSize = 14
-        GameVer.Position = UDim2.fromOffset(42, 32)
+        PlayerNameLabel.Position = UDim2.fromOffset(42, 30)
+        PlayerNameLabel.Size = UDim2.fromOffset(96, 18)
         StatusDiv.Position = UDim2.fromOffset(146, 32)
         StatusDiv.Size = UDim2.fromOffset(1, 14)
         StatusDot.Position = UDim2.fromOffset(170, 35)
@@ -4351,7 +4371,6 @@ function Nightfall:CreateWindow(options)
         SubtitleLabel.Position = UDim2.fromOffset(206, 107)
         SubtitleLabel.TextSize = 14
         GameTitle.TextSize = 18
-        GameVer.TextSize = 15
         FootVer.TextSize = 13
         FootLove.TextSize = 13
         ConsoleTitle.TextSize = 20
@@ -4957,7 +4976,6 @@ function Nightfall:CreateWindow(options)
         end)
     end
 
-    GameVer.Visible = false
     FootVer.Visible = false
     GameTitle.Text = options.GameTitle or "Prison Life"
 
@@ -5383,6 +5401,9 @@ function Nightfall:CreateWindow(options)
         ["map-pin"] = ICONS.Map,
         sun = ICONS.Sun,
         layers = ICONS.Layers,
+        ["file-text"] = ICONS.ConfigFile,
+        save = ICONS.ConfigSave,
+        ["folder-open"] = ICONS.ConfigFolder,
         palette = ICONS.Palette,
         heart = ICONS.Heart,
         box = ICONS.Box,
@@ -5489,7 +5510,8 @@ function Nightfall:CreateWindow(options)
         stroke.Transparency = 0.5
         stroke.Parent = frame
         local title = text(frame, config.Title, 17)
-        local iconId = featureIcon(config.Title)
+        local iconId = config.Icon and (aliases[config.Icon] or ICONS[config.Icon])
+            or featureIcon(config.Title)
         if iconId then
             createVectorIcon(frame, iconId, UDim2.fromOffset(18, 18), THEME.AccentPurp, UDim2.fromOffset(12, 12))
             title.Position = UDim2.fromOffset(38, 8)
@@ -5630,9 +5652,14 @@ function Nightfall:CreateWindow(options)
             local corner = Instance.new("UICorner")
             corner.CornerRadius = UDim.new(0, 6)
             corner.Parent = header
+            local iconId = config.Icon and (aliases[config.Icon] or ICONS[config.Icon])
+            if iconId then
+                createVectorIcon(header, iconId, UDim2.fromOffset(18, 18), THEME.AccentPurp, UDim2.fromOffset(14, 13))
+            end
             local heading = text(header, config.Title, 17)
-            heading.Position = UDim2.fromOffset(14, 9)
-            heading.Size = UDim2.new(1, -54, 0, 26)
+            local headingLeft = iconId and 40 or 14
+            heading.Position = UDim2.fromOffset(headingLeft, 9)
+            heading.Size = UDim2.new(1, -headingLeft - 40, 0, 26)
             local mark = text(header, "−", 20)
             mark.Position = UDim2.new(1, -35, 0, 7)
             mark.Size = UDim2.fromOffset(24, 28)
@@ -5915,7 +5942,7 @@ function Nightfall:CreateWindow(options)
             titleLabel.Size = UDim2.new(1, -165, 0, 18)
             titleLabel.Position = UDim2.new(0, 48, hasDesc and 0 or 0.5, hasDesc and 12 or -9)
             titleLabel.BackgroundTransparency = 1
-            titleLabel.Text = sanitizeRichText(config.Title or "Button")
+            titleLabel.Text = tostring(config.Title or "Button")
             titleLabel.Font = Enum.Font.GothamBold
             titleLabel.TextSize = 13
             titleLabel.TextColor3 = THEME.TextPrimary
@@ -5929,7 +5956,7 @@ function Nightfall:CreateWindow(options)
                 descLabel.Size = UDim2.new(1, -165, 0, 16)
                 descLabel.Position = UDim2.new(0, 48, 0, 32)
                 descLabel.BackgroundTransparency = 1
-                descLabel.Text = sanitizeRichText(config.Desc)
+                descLabel.Text = tostring(config.Desc)
                 descLabel.Font = Enum.Font.Gotham
                 descLabel.TextSize = 11
                 descLabel.TextColor3 = THEME.TextMuted
