@@ -2337,7 +2337,7 @@ function Nightfall:CreateWindow(options)
     SubtitleLabel.Position = UDim2.new(0, 206, 0, 104)
     SubtitleLabel.Size = UDim2.new(0, 470, 0, 20)
     SubtitleLabel.BackgroundTransparency = 1
-    SubtitleLabel.Text = "D A R K N E S S  I S  T H E  I N T E R F A C E ."
+    SubtitleLabel.Text = "D A R K N E S S  I S  T H E  Q U A L I T Y ."
     SubtitleLabel.Font = Enum.Font.Code
     SubtitleLabel.TextSize = 13
     SubtitleLabel.TextColor3 = THEME.TextMuted
@@ -4120,7 +4120,7 @@ function Nightfall:CreateWindow(options)
         TitleLabel.TextSize = 64
         TitleLabel.Size = UDim2.fromOffset(440, 88)
         CrestN.TextSize = 82
-        SubtitleLabel.Text = "DARKNESS IS THE INTERFACE."
+        SubtitleLabel.Text = "DARKNESS IS THE QUALITY."
         SubtitleLabel.TextSize = 16
         HeaderGlow.BackgroundTransparency = 0.92
         HeroGrad.Color = ColorSequence.new(Color3.fromRGB(13, 10, 21), Color3.fromRGB(21, 12, 33))
@@ -4366,7 +4366,7 @@ function Nightfall:CreateWindow(options)
             piece.Parent = roblox
         end
 
-        SubtitleLabel.Text = "D A R K N E S S  I S  T H E  I N T E R F A C E ."
+        SubtitleLabel.Text = "D A R K N E S S  I S  T H E  Q U A L I T Y ."
         SubtitleLabel.TextSize = 13
         SubtitleLabel.Position = UDim2.fromOffset(206, 107)
         SubtitleLabel.TextSize = 14
