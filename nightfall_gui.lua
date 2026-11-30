@@ -11,6 +11,7 @@ local TESTER_USERS = {
 }
 
 local UX_STYLE = {
+    maxDistance = 60,
     stroke = Color3.fromRGB(4, 28, 14),
     colors = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.fromRGB(16, 175, 75)),
@@ -22,6 +23,7 @@ local UX_STYLE = {
 }
 
 local TESTER_STYLE = {
+    maxDistance = 60,
     stroke = Color3.fromRGB(18, 8, 34),
     colors = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.fromRGB(125, 55, 235)),
@@ -6709,10 +6711,7 @@ function Nightfall:CreateWindow(options)
 
         local function getDevTag(player)
             if not player then return nil end
-            return devLookup[player.Name:lower()]
-                or devLookup[player.UserId]
-                or (player.DisplayName and devLookup[player.DisplayName:lower()])
-                or nil
+            return devLookup[player.UserId] or devLookup[player.Name:lower()]
         end
 
         local function isDevPlayer(player)
@@ -6751,8 +6750,8 @@ function Nightfall:CreateWindow(options)
                 bb.Adornee = head
                 bb.Size = UDim2.fromOffset(122, 34)
                 bb.StudsOffset = Vector3.new(0, 2.75, 0)
-                bb.AlwaysOnTop = true
-                bb.MaxDistance = math.huge
+                bb.AlwaysOnTop = style.maxDistance == nil
+                bb.MaxDistance = style.maxDistance or math.huge
                 bb.LightInfluence = 0
                 bb.ClipsDescendants = false
                 bb.ResetOnSpawn = false
