@@ -7,7 +7,7 @@ local DEV_USERS = {
 }
 
 local TESTER_USERS = {
-	maybelline = "TESTER"
+	maybellinehubdev = "TESTER"
 }
 
 local UX_STYLE = {
