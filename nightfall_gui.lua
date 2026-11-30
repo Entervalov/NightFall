@@ -94,6 +94,7 @@ function Nightfall:CreateWindow(options)
         AccentPurp = Color3.fromRGB(151, 98, 207),
         AccentGlow = Color3.fromRGB(150, 60, 255),
         TextPrimary = Color3.fromRGB(211, 199, 229),
+        TextSecondary = Color3.fromRGB(171, 157, 189),
         TextMuted = Color3.fromRGB(130, 116, 147),
         TextDark = Color3.fromRGB(85, 74, 98),
         SuccessGreen = Color3.fromRGB(54, 216, 137),
@@ -4109,7 +4110,7 @@ function Nightfall:CreateWindow(options)
     do
         local function style(instance)
             if instance:IsA("TextLabel") or instance:IsA("TextButton") or instance:IsA("TextBox") then
-                instance.Font = Enum.Font.GothamMedium
+                instance.Font = instance.Name == "ControlDescription" and Enum.Font.SourceSans or Enum.Font.GothamMedium
             end
             if instance:IsA("GuiObject") then
                 instance.BorderSizePixel = 0
@@ -5498,6 +5499,18 @@ function Nightfall:CreateWindow(options)
         return label
     end
 
+    local function controlDescription(parent, value, position, size)
+        local label = text(nil, value, 14)
+        label.Name = "ControlDescription"
+        label.Font = Enum.Font.SourceSans
+        label.Position = position
+        label.Size = size
+        label.TextColor3 = THEME.TextSecondary
+        label.TextWrapped = true
+        label.TextYAlignment = Enum.TextYAlignment.Top
+        label.Parent = parent
+    end
+
     local function card(parent, config, height)
         local frame = Instance.new("Frame")
         frame.Size = UDim2.new(1, 0, 0, height or 76)
@@ -5520,11 +5533,7 @@ function Nightfall:CreateWindow(options)
             title.Size = UDim2.new(1, -50, 0, 25)
         end
         if config.Desc then
-            local desc = text(frame, config.Desc, 12)
-            desc.Position = UDim2.fromOffset(12, 34)
-            desc.Size = UDim2.new(1, -24, 0, 30)
-            desc.TextWrapped = true
-            desc.TextColor3 = THEME.TextMuted
+            controlDescription(frame, config.Desc, UDim2.fromOffset(12, 34), UDim2.new(1, -24, 0, 34))
         end
         return frame, title
     end
@@ -5868,7 +5877,7 @@ function Nightfall:CreateWindow(options)
         function tab:Button(config)
             local hasDesc = config.Desc and config.Desc ~= ""
             local frame = Instance.new("Frame")
-            frame.Size = UDim2.new(1, 0, 0, hasDesc and 64 or 50)
+            frame.Size = UDim2.new(1, 0, 0, hasDesc and 76 or 50)
             frame.BackgroundColor3 = THEME.BgPanel
             frame.BackgroundTransparency = 0.25
             frame.ZIndex = 8
@@ -5954,18 +5963,7 @@ function Nightfall:CreateWindow(options)
             titleLabel.Parent = frame
 
             if hasDesc then
-                local descLabel = Instance.new("TextLabel")
-                descLabel.Size = UDim2.new(1, -165, 0, 16)
-                descLabel.Position = UDim2.new(0, 48, 0, 32)
-                descLabel.BackgroundTransparency = 1
-                descLabel.Text = tostring(config.Desc)
-                descLabel.Font = Enum.Font.Gotham
-                descLabel.TextSize = 11
-                descLabel.TextColor3 = THEME.TextMuted
-                descLabel.TextXAlignment = Enum.TextXAlignment.Left
-                descLabel.TextWrapped = true
-                descLabel.ZIndex = 9
-                descLabel.Parent = frame
+                controlDescription(frame, tostring(config.Desc), UDim2.fromOffset(48, 33), UDim2.new(1, -175, 0, 34))
             end
 
             local bText = config.ButtonText
