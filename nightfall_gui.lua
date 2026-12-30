@@ -5637,6 +5637,27 @@ function Nightfall:CreateWindow(options)
         rejoinserver = ICONS.Rejoin,
         hotbarhpbar = ICONS.HPBar,
         keybindnotifications = ICONS.Keyboard,
+        -- Missing Keybinds tab feature icons
+        teleporttowaypoint = ICONS.Waypoint,
+        tptonearestcar = ICONS.CarTP,
+        infjump = ICONS.InfJump,
+        bhop = ICONS.Bhop,
+        autohop = ICONS.Bhop,
+        noclip = ICONS.Noclip,
+        invisible = ICONS.Ghost,
+        quickrespawn = ICONS.Respawn,
+        returnondeath = ICONS.Return,
+        autocriminal = ICONS.Criminal,
+        autokilltarget = ICONS.Hunt,
+        antifling = ICONS.Anchor,
+        antiinvis = ICONS.Reveal,
+        tasebypass = ICONS.Taser,
+        ammohud = ICONS.AmmoCounter,
+        damagevisible = ICONS.Hitmarker,
+        fullbright = ICONS.Sun,
+        deatheffect = ICONS.Skull,
+        respawnassembly = ICONS.Respawn,
+        worldtint = ICONS.Palette,
     }
 
     local function featureIcon(title)
