@@ -134,7 +134,18 @@ function Nightfall:CreateWindow(options)
         Arrow = "local:arrow",
         Cross = "local:cross",
         Box = "local:box",
-        Keyboard = "rbxassetid://10734898107",
+        Keyboard = "local:keyboard-key",
+        Radar = "local:radar",
+        Watermark = "local:watermark",
+        SessionStats = "local:session-stats",
+        HitSound = "local:hit-sound",
+        TeleportFX = "local:teleport-fx",
+        ReturnPos = "local:return-pos",
+        Waypoint = "local:waypoint",
+        CarTP = "local:car-tp",
+        JoinLeave = "local:join-leave",
+        Rejoin = "local:rejoin",
+        HPBar = "local:hp-bar",
     }
 
     local ICON_PATHS = {
@@ -1820,6 +1831,80 @@ function Nightfall:CreateWindow(options)
         { 3, 9, 14, 9 },
         arc(14, 14, 5, -90, 90),
         { 14, 19, 9, 19 },
+    }
+    -- New Keybinds tab & feature icons
+    ICON_PATHS[ICONS.Keyboard] = {
+        { 2, 6, 22, 6, 22, 18, 2, 18, 2, 6 },
+        { 6, 10, 8, 10 },
+        { 11, 10, 13, 10 },
+        { 16, 10, 18, 10 },
+        { 6, 14, 7, 14 },
+        { 9, 14, 15, 14 },
+        { 17, 14, 18, 14 },
+    }
+    ICON_PATHS[ICONS.Radar] = {
+        arc(12, 12, 9, 0, 360),
+        arc(12, 12, 5, 0, 360),
+        { 12, 3, 12, 21 },
+        { 3, 12, 21, 12 },
+        { 12, 12, 18, 6 },
+    }
+    ICON_PATHS[ICONS.Watermark] = {
+        { 3, 6, 21, 6, 21, 18, 3, 18, 3, 6 },
+        { 3, 10, 21, 10 },
+        { 6, 14, 10, 14 },
+        { 13, 14, 18, 14 },
+    }
+    ICON_PATHS[ICONS.SessionStats] = {
+        { 3, 20, 21, 20 },
+        { 6, 20, 6, 13, 9, 13, 9, 20 },
+        { 11, 20, 11, 7, 14, 7, 14, 20 },
+        { 16, 20, 16, 11, 19, 11, 19, 20 },
+    }
+    ICON_PATHS[ICONS.HitSound] = {
+        { 4, 9, 8, 9, 13, 5, 13, 19, 8, 15, 4, 15, 4, 9 },
+        arc(13, 12, 4, -50, 50),
+        arc(13, 12, 7, -50, 50),
+    }
+    ICON_PATHS[ICONS.TeleportFX] = {
+        arc(12, 12, 9, 0, 360),
+        arc(12, 12, 5, 30, 330),
+        { 12, 7, 12, 17 },
+        { 7, 12, 17, 12 },
+    }
+    ICON_PATHS[ICONS.ReturnPos] = {
+        { 8, 5, 3, 10, 8, 15 },
+        { 3, 10, 15, 10 },
+        arc(15, 14.5, 4.5, -90, 90),
+        { 15, 19, 10, 19 },
+    }
+    ICON_PATHS[ICONS.Waypoint] = {
+        arc(12, 9, 5, 150, 390),
+        { 7.7, 11.5, 12, 21, 16.3, 11.5 },
+        arc(12, 9, 1.8, 0, 360),
+    }
+    ICON_PATHS[ICONS.CarTP] = {
+        { 3, 15, 5, 9, 17, 9, 19, 15 },
+        { 2, 15, 22, 15, 22, 18, 2, 18, 2, 15 },
+        arc(6.5, 18, 2, 0, 360),
+        arc(17.5, 18, 2, 0, 360),
+        { 14, 3, 11, 7, 15, 7, 12, 11 },
+    }
+    ICON_PATHS[ICONS.JoinLeave] = {
+        arc(9, 8, 3.5, 0, 360),
+        arc(9, 20, 6, 180, 360),
+        { 15, 12, 21, 12 },
+        { 18, 9, 21, 12, 18, 15 },
+    }
+    ICON_PATHS[ICONS.Rejoin] = {
+        arc(12, 12, 8, 35, 315),
+        { 17, 3, 21, 7, 17, 8 },
+    }
+    ICON_PATHS[ICONS.HPBar] = {
+        { 2, 8, 22, 8, 22, 16, 2, 16, 2, 8 },
+        { 5, 11, 14, 11, 14, 13, 5, 13, 5, 11 },
+        { 18, 10, 18, 14 },
+        { 16, 12, 20, 12 },
     }
     ICON_PATHS[ICONS.Criminal] = {
         {
@@ -5477,6 +5562,18 @@ function Nightfall:CreateWindow(options)
         keybinds = ICONS.Keyboard,
         keybind = ICONS.Keyboard,
         binds = ICONS.Keyboard,
+        radar = ICONS.Radar,
+        watermark = ICONS.Watermark,
+        ["session-stats"] = ICONS.SessionStats,
+        hitsound = ICONS.HitSound,
+        ["hit-sound"] = ICONS.HitSound,
+        ["teleport-fx"] = ICONS.TeleportFX,
+        ["return-pos"] = ICONS.ReturnPos,
+        waypoint = ICONS.Waypoint,
+        ["car-tp"] = ICONS.CarTP,
+        ["join-leave"] = ICONS.JoinLeave,
+        rejoin = ICONS.Rejoin,
+        ["hp-bar"] = ICONS.HPBar,
     }
 
     local featureIcons = {
@@ -5522,6 +5619,24 @@ function Nightfall:CreateWindow(options)
         killfeednotifications = ICONS.KillfeedBell,
         centerwindow = ICONS.CenterWindow,
         antiafk = ICONS.AntiAfk,
+        ["2dradar"] = ICONS.Radar,
+        radarteamcolors = ICONS.Palette,
+        showdistancetags = ICONS.Radar,
+        watermark = ICONS.Watermark,
+        showteamcounts = ICONS.Watermark,
+        sessionstatscard = ICONS.SessionStats,
+        resetsessionstats = ICONS.SessionStats,
+        hitsound = ICONS.HitSound,
+        testhitsound = ICONS.HitSound,
+        teleporteffect = ICONS.TeleportFX,
+        savereturnposition = ICONS.ReturnPos,
+        returntolastpos = ICONS.ReturnPos,
+        tptonearestfreecar = ICONS.CarTP,
+        autositoncartp = ICONS.CarTP,
+        playerjoinleavealerts = ICONS.JoinLeave,
+        rejoinserver = ICONS.Rejoin,
+        hotbarhpbar = ICONS.HPBar,
+        keybindnotifications = ICONS.Keyboard,
     }
 
     local function featureIcon(title)
