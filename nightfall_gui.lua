@@ -2329,31 +2329,35 @@ function Nightfall:CreateWindow(options)
     MainCorner.Parent = MainFrame
 
     do
-        -- Single smooth 9-slice drop shadow (1 draw call instead of 10 Frames, zero banding!)
-        local shadow = Instance.new("ImageLabel")
-        shadow.Name = "CharcoalEdgeShadow"
-        shadow.BackgroundTransparency = 1
-        shadow.Image = "rbxassetid://6014261993"
-        shadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
-        shadow.ImageTransparency = 0.52
-        shadow.ScaleType = Enum.ScaleType.Slice
-        shadow.SliceCenter = Rect.new(49, 49, 450, 450)
-        shadow.ZIndex = 2
-        shadow.Parent = ScreenGui
+        local layers = {}
+        for i = 1, 10 do
+            local shadow = Instance.new("Frame")
+            shadow.Name = "CharcoalEdge" .. i
+            shadow.BackgroundColor3 = Color3.fromRGB(2, 2, 5)
+            shadow.BackgroundTransparency = 0.88 + i * 0.008
+            shadow.BorderSizePixel = 0
+            shadow.ZIndex = 2
+            shadow.Parent = ScreenGui
+            local corner = Instance.new("UICorner")
+            corner.CornerRadius = UDim.new(0, 16 + i * 2)
+            corner.Parent = shadow
+            layers[i] = shadow
+        end
         local function updateEdges()
-            if shadow.Parent ~= MainFrame.Parent then
+            for i, shadow in ipairs(layers) do
+                local spread = i * 2
                 shadow.Parent = MainFrame.Parent
+                shadow.Position = MainFrame.Position + UDim2.fromOffset(-spread, -spread + 3)
+                shadow.Size = MainFrame.Size + UDim2.fromOffset(spread * 2, spread * 2)
+                shadow.Visible = MainFrame.Visible
             end
-            shadow.Position = MainFrame.Position + UDim2.fromOffset(-22, -18)
-            shadow.Size = MainFrame.Size + UDim2.fromOffset(44, 44)
-            shadow.Visible = MainFrame.Visible
         end
         for _, property in ipairs({ "Size", "Visible", "Parent" }) do
             MainFrame:GetPropertyChangedSignal(property):Connect(updateEdges)
         end
         ScreenGui.Destroying:Connect(function()
-            if shadow and shadow.Parent then
-                pcall(function() shadow:Destroy() end)
+            for _, shadow in ipairs(layers) do
+                if shadow and shadow.Parent then pcall(function() shadow:Destroy() end) end
             end
         end)
         updateEdges()
@@ -5322,23 +5326,26 @@ function Nightfall:CreateWindow(options)
         local smokeSeed = Random.new():NextInteger(1, 2147483646)
         smoke:SetAttribute("Seed", smokeSeed)
         local rng = Random.new(smokeSeed)
-        for i = 1, 14 do
+        for i = 1, 15 do
             local horizontal = i <= 10
-            local x = horizontal and rng:NextNumber(40, 1160) or (i % 2 == 0 and -10 or 1210)
-            local y = horizontal and (i % 2 == 0 and -10 or 640) or rng:NextNumber(60, 570)
-            local radius = rng:NextNumber(75, 115)
-            local puff = Instance.new("ImageLabel")
-            puff.Name = "VioletSmokeWisp"
-            puff.BackgroundTransparency = 1
-            puff.Image = "rbxasset://textures/particles/smoke_main.dds"
-            puff.ImageColor3 = (i % 2 == 0) and Color3.fromRGB(85, 36, 138) or Color3.fromRGB(28, 14, 52)
-            puff.ImageTransparency = (i % 2 == 0) and 0.72 or 0.56
-            puff.Rotation = rng:NextNumber(-180, 180)
-            puff.AnchorPoint = Vector2.new(0.5, 0.5)
-            puff.Position = UDim2.fromOffset(x, y)
-            puff.Size = UDim2.fromOffset(radius * 2.2, radius * 1.7)
-            puff.ZIndex = 1
-            puff.Parent = smoke
+            local x = horizontal and rng:NextNumber(0, 1200) or (i % 2 == 0 and -8 or 1190)
+            local y = horizontal and (i % 2 == 0 and -9 or 622) or rng:NextNumber(0, 630)
+            local radius = rng:NextNumber(55, 100)
+            for layer = 1, 2 do
+                local r = radius * (layer == 1 and 1 or 0.7)
+                local puff = Instance.new("ImageLabel")
+                puff.Name = "VioletSmokeWisp"
+                puff.BackgroundTransparency = 1
+                puff.Image = "rbxasset://textures/particles/smoke_main.dds"
+                puff.ImageColor3 = layer == 1 and Color3.fromRGB(23, 13, 40) or Color3.fromRGB(92, 40, 142)
+                puff.ImageTransparency = layer == 1 and 0.45 or 0.78
+                puff.Rotation = rng:NextNumber(-180, 180)
+                puff.AnchorPoint = Vector2.new(0.5, 0.5)
+                puff.Position = UDim2.fromOffset(x, y)
+                puff.Size = UDim2.fromOffset(r * 2, r * 1.5)
+                puff.ZIndex = 1
+                puff.Parent = smoke
+            end
         end
         local function syncSmoke()
             smoke.Position = MainFrame.Position
