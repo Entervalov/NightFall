@@ -2266,8 +2266,9 @@ function Nightfall:CreateWindow(options)
     ScreenGui.IgnoreGuiInset = true
     ScreenGui.Destroying:Connect(function()
         for _, connection in ipairs(connections) do
-            connection:Disconnect()
+            pcall(function() connection:Disconnect() end)
         end
+        table.clear(connections)
     end)
 
     if getgenv then
@@ -2334,7 +2335,7 @@ function Nightfall:CreateWindow(options)
         shadow.BackgroundTransparency = 1
         shadow.Image = "rbxassetid://6014261993"
         shadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
-        shadow.ImageTransparency = 0.35
+        shadow.ImageTransparency = 0.52
         shadow.ScaleType = Enum.ScaleType.Slice
         shadow.SliceCenter = Rect.new(49, 49, 450, 450)
         shadow.ZIndex = 2
@@ -2343,15 +2344,17 @@ function Nightfall:CreateWindow(options)
             if shadow.Parent ~= MainFrame.Parent then
                 shadow.Parent = MainFrame.Parent
             end
-            shadow.Position = MainFrame.Position + UDim2.fromOffset(-42, -38)
-            shadow.Size = MainFrame.Size + UDim2.fromOffset(84, 84)
+            shadow.Position = MainFrame.Position + UDim2.fromOffset(-22, -18)
+            shadow.Size = MainFrame.Size + UDim2.fromOffset(44, 44)
             shadow.Visible = MainFrame.Visible
         end
         for _, property in ipairs({ "Size", "Visible", "Parent" }) do
             MainFrame:GetPropertyChangedSignal(property):Connect(updateEdges)
         end
         ScreenGui.Destroying:Connect(function()
-            shadow:Destroy()
+            if shadow and shadow.Parent then
+                pcall(function() shadow:Destroy() end)
+            end
         end)
         updateEdges()
     end
@@ -5291,6 +5294,12 @@ function Nightfall:CreateWindow(options)
             if changelogsDivider then
                 changelogsDivider.Visible = not collapsed
             end
+            if SearchBar then
+                TweenService:Create(SearchBar, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
+                    Position = collapsed and UDim2.new(1, -442, 0, 99) or UDim2.new(1, -298, 0, 99),
+                    Size = collapsed and UDim2.fromOffset(235, 36) or UDim2.fromOffset(275, 36),
+                }):Play()
+            end
             contentResizeTween =
                 TweenService:Create(ContentArea, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
                     Size = collapsed and UDim2.new(1, -228, 1, 0) or UDim2.new(0, 550, 1, 0),
@@ -5818,13 +5827,23 @@ function Nightfall:CreateWindow(options)
         animateDestroy = function()
             if isClosingDestroy then return end
             isClosingDestroy = true
-            if MainFrame.Visible then
-                slideWindow(false, function()
-                    ScreenGui:Destroy()
-                end)
-            else
-                ScreenGui:Destroy()
+            if windowTween then
+                windowTween:Cancel()
+                windowTween = nil
             end
+            if bloomTween then
+                bloomTween:Cancel()
+                bloomTween = nil
+            end
+            isWindowAnimating = false
+            MainFrame.Visible = false
+            OuterBloom.Visible = false
+            setDecorVisible(false)
+            task.defer(function()
+                if ScreenGui and ScreenGui.Parent then
+                    pcall(function() ScreenGui:Destroy() end)
+                end
+            end)
         end
 
         local dragged, orbMoved = false, false
