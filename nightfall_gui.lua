@@ -7951,8 +7951,6 @@ function Nightfall:CreateHUD(opts)
     local wmFps = mk("TextLabel", { LayoutOrder = 3, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Text = "0 FPS", Font = Enum.Font.Code, TextSize = 11, TextColor3 = NF.TextPrimary }, wmTop)
     wmSep(4)
     local wmPing = mk("TextLabel", { LayoutOrder = 5, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Text = "0 ms", Font = Enum.Font.Code, TextSize = 11, TextColor3 = NF.TextSec }, wmTop)
-    wmSep(6)
-    local wmPlayers = mk("TextLabel", { LayoutOrder = 7, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Text = "0/0", Font = Enum.Font.Code, TextSize = 11, TextColor3 = NF.TextPrimary }, wmTop)
 
     local wmTeams = mk("Frame", {
         LayoutOrder = 2,
@@ -8084,7 +8082,8 @@ function Nightfall:CreateHUD(opts)
     local initRadarSize = math.clamp(tonumber(Settings.RadarSize) or 176, 120, 260)
     local radarFrame = mk("Frame", {
         Name = "Radar2D",
-        Position = UDim2.new(1, -(initRadarSize + 16), 0, 88),
+        AnchorPoint = Vector2.new(1, 1),
+        Position = UDim2.new(1, -16, 1, -18),
         Size = UDim2.fromOffset(initRadarSize, initRadarSize + 26),
         BackgroundColor3 = NF.BgMain,
         BackgroundTransparency = 0.08,
@@ -8422,9 +8421,51 @@ function Nightfall:CreateHUD(opts)
         setPlayerListAnimated(false)
     end)
 
+    -- Resize grip at bottom-left corner (matches NightFall main window grip)
+    local plGrip = mk("TextButton", {
+        Name = "PlayerListResizeGrip",
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 2, 1, -2),
+        Size = UDim2.fromOffset(20, 20),
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 10,
+    }, plFrame)
+    for i = 0, 2 do
+        mk("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(5 + i * 3, 15 - i * 3),
+            Size = UDim2.fromOffset(10 - i * 2, 1.5),
+            Rotation = 45,
+            BackgroundColor3 = NF.TextMuted,
+            BackgroundTransparency = 0.25,
+            BorderSizePixel = 0,
+            ZIndex = 11,
+        }, plGrip)
+    end
+    local plResizing = false
+    local plResizeStart, plResizeOrigSize = nil, nil
+    trackConn(plGrip.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            plResizing = true
+            local m = UserInputService:GetMouseLocation()
+            plResizeStart = Vector2.new(m.X, m.Y)
+            plResizeOrigSize = Vector2.new(plFrame.AbsoluteSize.X, plFrame.AbsoluteSize.Y)
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then plResizing = false end
+            end)
+        end
+    end))
+    trackConn(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            plResizing = false
+        end
+    end))
+
     local plScroll = mk("ScrollingFrame", {
         Position = UDim2.fromOffset(0, 28),
-        Size = UDim2.new(1, 0, 1, -32),
+        Size = UDim2.new(1, 0, 1, -40),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ScrollBarThickness = 2,
@@ -8534,9 +8575,11 @@ function Nightfall:CreateHUD(opts)
                 for _, p in ipairs(list) do
                     order = order + 1
                     local isSelf = (p == LocalPlayer)
+                    local hasDiffDisplay = (p.DisplayName and p.Name and p.DisplayName ~= p.Name)
+                    local rowH = hasDiffDisplay and 34 or 28
                     local row = mk("TextButton", {
                         LayoutOrder = order,
-                        Size = UDim2.new(1, 0, 0, 29),
+                        Size = UDim2.new(1, 0, 0, rowH),
                         BackgroundColor3 = isSelf and NF.PrimaryPurp or NF.BgInner,
                         BackgroundTransparency = isSelf and 0.72 or 0.35,
                         AutoButtonColor = false,
@@ -8577,23 +8620,48 @@ function Nightfall:CreateHUD(opts)
                         end
                     end
 
-                    mk("TextLabel", {
-                        Position = UDim2.fromOffset(32, 0),
-                        Size = UDim2.new(1, distText ~= "" and -74 or -38, 1, 0),
-                        BackgroundTransparency = 1,
-                        Text = p.DisplayName or p.Name,
-                        Font = isSelf and Enum.Font.GothamBold or Enum.Font.GothamMedium,
-                        TextSize = 11,
-                        TextColor3 = isSelf and Color3.fromRGB(238, 222, 255) or NF.TextPrimary,
-                        TextXAlignment = Enum.TextXAlignment.Left,
-                        TextTruncate = Enum.TextTruncate.AtEnd,
-                    }, row)
+                    if hasDiffDisplay then
+                        mk("TextLabel", {
+                            Position = UDim2.fromOffset(32, 3),
+                            Size = UDim2.new(1, distText ~= "" and -74 or -38, 0, 15),
+                            BackgroundTransparency = 1,
+                            Text = p.DisplayName,
+                            Font = isSelf and Enum.Font.GothamBold or Enum.Font.GothamMedium,
+                            TextSize = 11,
+                            TextColor3 = isSelf and Color3.fromRGB(238, 222, 255) or NF.TextPrimary,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            TextTruncate = Enum.TextTruncate.AtEnd,
+                        }, row)
+                        mk("TextLabel", {
+                            Position = UDim2.fromOffset(32, 17),
+                            Size = UDim2.new(1, distText ~= "" and -74 or -38, 0, 13),
+                            BackgroundTransparency = 1,
+                            Text = "@" .. p.Name,
+                            Font = Enum.Font.Code,
+                            TextSize = 9,
+                            TextColor3 = NF.TextMuted,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            TextTruncate = Enum.TextTruncate.AtEnd,
+                        }, row)
+                    else
+                        mk("TextLabel", {
+                            Position = UDim2.fromOffset(32, 0),
+                            Size = UDim2.new(1, distText ~= "" and -74 or -38, 1, 0),
+                            BackgroundTransparency = 1,
+                            Text = "@" .. p.Name,
+                            Font = isSelf and Enum.Font.GothamBold or Enum.Font.GothamMedium,
+                            TextSize = 11,
+                            TextColor3 = isSelf and Color3.fromRGB(238, 222, 255) or NF.TextPrimary,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            TextTruncate = Enum.TextTruncate.AtEnd,
+                        }, row)
+                    end
 
                     if distText ~= "" then
                         mk("TextLabel", {
                             AnchorPoint = Vector2.new(1, 0),
                             Position = UDim2.new(1, -6, 0, 0),
-                            Size = UDim2.fromOffset(38, 29),
+                            Size = UDim2.fromOffset(38, rowH),
                             BackgroundTransparency = 1,
                             Text = distText,
                             Font = Enum.Font.Code,
@@ -8651,6 +8719,14 @@ function Nightfall:CreateHUD(opts)
         if not plAnimating and targetPlVisible ~= plFrame.Visible then
             setPlayerListAnimated(targetPlVisible)
         end
+        if plResizing and plResizeStart and plResizeOrigSize then
+            local m = UserInputService:GetMouseLocation()
+            local dx = plResizeStart.X - m.X
+            local dy = m.Y - plResizeStart.Y
+            local newW = math.clamp(math.floor(plResizeOrigSize.X + dx + 0.5), 200, 440)
+            local newH = math.clamp(math.floor(plResizeOrigSize.Y + dy + 0.5), 220, 780)
+            plFrame.Size = UDim2.fromOffset(newW, newH)
+        end
         if plFrame.Visible and (now - lastPlUpdate) >= 0.65 then
             lastPlUpdate = now
             pcall(rebuildPlayerList)
@@ -8693,7 +8769,6 @@ function Nightfall:CreateHUD(opts)
                 end)
                 wmPing.Text = tostring(ping) .. " ms"
                 local allPlayers = Players:GetPlayers()
-                wmPlayers.Text = tostring(#allPlayers) .. "/" .. tostring(Players.MaxPlayers)
 
                 wmTeams.Visible = Settings.WatermarkShowTeams ~= false
                 if wmTeams.Visible then
