@@ -8012,7 +8012,7 @@ function Nightfall:CreateHUD(opts)
 
     local statsHeader = mk("Frame", {
         Position = UDim2.fromOffset(0, 2),
-        Size = UDim2.new(1, 0, 0, 20),
+        Size = UDim2.new(1, 0, 0, 22),
         BackgroundColor3 = NF.BgSecondary,
         BackgroundTransparency = 0.35,
         BorderSizePixel = 0,
@@ -8328,11 +8328,16 @@ function Nightfall:CreateHUD(opts)
         end)
     end
 
+    local plRestPos = UDim2.new(1, -16, 0, 74)
+    local plHiddenPos = UDim2.new(1, 290, 0, 74)
+    local plTween = nil
+    local plAnimating = false
+
     local plFrame = mk("Frame", {
         Name = "CustomPlayerList",
         AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -16, 0, 74),
-        Size = UDim2.fromOffset(232, 340),
+        Position = plRestPos,
+        Size = UDim2.fromOffset(268, 480),
         BackgroundColor3 = NF.BgMain,
         BackgroundTransparency = 0.08,
         ClipsDescendants = true,
@@ -8375,14 +8380,46 @@ function Nightfall:CreateHUD(opts)
         Position = UDim2.new(1, -6, 0.5, 0),
         Size = UDim2.fromOffset(18, 18),
         BackgroundTransparency = 1,
-        Text = "Г—",
+        Text = "×",
         Font = Enum.Font.GothamBold,
-        TextSize = 14,
+        TextSize = 15,
         TextColor3 = NF.TextMuted,
     }, plHeader)
+
+    local function setPlayerListAnimated(open)
+        if plTween then
+            plTween:Cancel()
+            plTween = nil
+        end
+        plAnimating = true
+        if open and not plFrame.Visible then
+            plFrame.Position = plHiddenPos
+            plFrame.Visible = true
+        end
+        local info = TweenInfo.new(
+            open and 0.24 or 0.18,
+            Enum.EasingStyle.Quart,
+            open and Enum.EasingDirection.Out or Enum.EasingDirection.In
+        )
+        local tw = TweenService:Create(plFrame, info, {
+            Position = open and plRestPos or plHiddenPos,
+        })
+        plTween = tw
+        tw.Completed:Once(function(state)
+            if plTween ~= tw then return end
+            plTween = nil
+            plAnimating = false
+            if not open and state == Enum.PlaybackState.Completed then
+                plFrame.Visible = false
+                plFrame.Position = plRestPos
+            end
+        end)
+        tw:Play()
+    end
+
     plCloseBtn.Activated:Connect(function()
         plVisibleByTab = false
-        plFrame.Visible = false
+        setPlayerListAnimated(false)
     end)
 
     local plScroll = mk("ScrollingFrame", {
@@ -8403,7 +8440,7 @@ function Nightfall:CreateHUD(opts)
         if gpe or UserInputService:GetFocusedTextBox() then return end
         if input.KeyCode == Enum.KeyCode.Tab and Settings.CustomPlayerList == true then
             plVisibleByTab = not plVisibleByTab
-            plFrame.Visible = plVisibleByTab
+            setPlayerListAnimated(plVisibleByTab)
         end
     end))
 
@@ -8436,6 +8473,20 @@ function Nightfall:CreateHUD(opts)
             table.insert(teamBuckets[tName], p)
         end
 
+        -- Sort teams strictly: Guards -> Inmates -> Neutral -> Criminals -> others
+        local TEAM_PRIORITY = {
+            guards = 1,
+            inmates = 2,
+            neutral = 3,
+            criminals = 4,
+        }
+        table.sort(teamOrder, function(a, b)
+            local pa = TEAM_PRIORITY[tostring(a):lower()] or 99
+            local pb = TEAM_PRIORITY[tostring(b):lower()] or 99
+            if pa ~= pb then return pa < pb end
+            return tostring(a):lower() < tostring(b):lower()
+        end)
+
         local order = 0
         for _, tName in ipairs(teamOrder) do
             local list = teamBuckets[tName]
@@ -8447,7 +8498,7 @@ function Nightfall:CreateHUD(opts)
                 local tCol = teamColors[tName] or NF.AccentPurp
                 local hdr = mk("Frame", {
                     LayoutOrder = order,
-                    Size = UDim2.new(1, 0, 0, 20),
+                    Size = UDim2.new(1, 0, 0, 22),
                     BackgroundColor3 = tCol,
                     BackgroundTransparency = 0.78,
                     BorderSizePixel = 0,
@@ -8471,7 +8522,7 @@ function Nightfall:CreateHUD(opts)
                 mk("TextLabel", {
                     AnchorPoint = Vector2.new(1, 0),
                     Position = UDim2.new(1, -7, 0, 0),
-                    Size = UDim2.fromOffset(24, 20),
+                    Size = UDim2.fromOffset(24, 22),
                     BackgroundTransparency = 1,
                     Text = tostring(#list),
                     Font = Enum.Font.Code,
@@ -8485,7 +8536,7 @@ function Nightfall:CreateHUD(opts)
                     local isSelf = (p == LocalPlayer)
                     local row = mk("TextButton", {
                         LayoutOrder = order,
-                        Size = UDim2.new(1, 0, 0, 25),
+                        Size = UDim2.new(1, 0, 0, 29),
                         BackgroundColor3 = isSelf and NF.PrimaryPurp or NF.BgInner,
                         BackgroundTransparency = isSelf and 0.72 or 0.35,
                         AutoButtonColor = false,
@@ -8500,7 +8551,7 @@ function Nightfall:CreateHUD(opts)
                     local av = mk("ImageLabel", {
                         AnchorPoint = Vector2.new(0, 0.5),
                         Position = UDim2.new(0, 5, 0.5, 0),
-                        Size = UDim2.fromOffset(17, 17),
+                        Size = UDim2.fromOffset(20, 20),
                         BackgroundColor3 = NF.BgSecondary,
                         BorderSizePixel = 0,
                         Image = avatarCache[p.UserId] or "",
@@ -8527,8 +8578,8 @@ function Nightfall:CreateHUD(opts)
                     end
 
                     mk("TextLabel", {
-                        Position = UDim2.fromOffset(27, 0),
-                        Size = UDim2.new(1, distText ~= "" and -66 or -32, 1, 0),
+                        Position = UDim2.fromOffset(32, 0),
+                        Size = UDim2.new(1, distText ~= "" and -74 or -38, 1, 0),
                         BackgroundTransparency = 1,
                         Text = p.DisplayName or p.Name,
                         Font = isSelf and Enum.Font.GothamBold or Enum.Font.GothamMedium,
@@ -8542,7 +8593,7 @@ function Nightfall:CreateHUD(opts)
                         mk("TextLabel", {
                             AnchorPoint = Vector2.new(1, 0),
                             Position = UDim2.new(1, -6, 0, 0),
-                            Size = UDim2.fromOffset(36, 25),
+                            Size = UDim2.fromOffset(38, 29),
                             BackgroundTransparency = 1,
                             Text = distText,
                             Font = Enum.Font.Code,
@@ -8596,7 +8647,10 @@ function Nightfall:CreateHUD(opts)
 
         local wantCustomPl = Settings.CustomPlayerList == true
         setDefaultPlayerList(not wantCustomPl)
-        plFrame.Visible = wantCustomPl and plVisibleByTab
+        local targetPlVisible = wantCustomPl and plVisibleByTab
+        if not plAnimating and targetPlVisible ~= plFrame.Visible then
+            setPlayerListAnimated(targetPlVisible)
+        end
         if plFrame.Visible and (now - lastPlUpdate) >= 0.65 then
             lastPlUpdate = now
             pcall(rebuildPlayerList)
@@ -8808,7 +8862,7 @@ function Nightfall:CreateHUD(opts)
         eventOrder = eventOrder + 1
         local accent = isJoin and NF.Green or NF.Red
         local tag = isJoin and "JOIN" or "LEAVE"
-        local sign = isJoin and "+" or "в€’"
+        local sign = isJoin and "+" or "−"
 
         local pill = mk("Frame", {
             LayoutOrder = eventOrder,
