@@ -5267,8 +5267,8 @@ function Nightfall:CreateWindow(options)
             end
             if SearchBar then
                 TweenService:Create(SearchBar, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
-                    Position = collapsed and UDim2.new(1, -442, 0, 99) or UDim2.new(1, -298, 0, 99),
-                    Size = collapsed and UDim2.fromOffset(235, 36) or UDim2.fromOffset(275, 36),
+                    Position = collapsed and UDim2.new(1, -298, 0, 56) or UDim2.new(1, -298, 0, 99),
+                    Size = UDim2.fromOffset(275, 36),
                 }):Play()
             end
             contentResizeTween =
