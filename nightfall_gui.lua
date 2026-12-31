@@ -2328,40 +2328,7 @@ function Nightfall:CreateWindow(options)
     MainCorner.CornerRadius = UDim.new(0, 16)
     MainCorner.Parent = MainFrame
 
-    do
-        local layers = {}
-        for i = 1, 10 do
-            local shadow = Instance.new("Frame")
-            shadow.Name = "CharcoalEdge" .. i
-            shadow.BackgroundColor3 = Color3.fromRGB(2, 2, 5)
-            shadow.BackgroundTransparency = 0.88 + i * 0.008
-            shadow.BorderSizePixel = 0
-            shadow.ZIndex = 2
-            shadow.Parent = ScreenGui
-            local corner = Instance.new("UICorner")
-            corner.CornerRadius = UDim.new(0, 16 + i * 2)
-            corner.Parent = shadow
-            layers[i] = shadow
-        end
-        local function updateEdges()
-            for i, shadow in ipairs(layers) do
-                local spread = i * 2
-                shadow.Parent = MainFrame.Parent
-                shadow.Position = MainFrame.Position + UDim2.fromOffset(-spread, -spread + 3)
-                shadow.Size = MainFrame.Size + UDim2.fromOffset(spread * 2, spread * 2)
-                shadow.Visible = MainFrame.Visible
-            end
-        end
-        for _, property in ipairs({ "Size", "Visible", "Parent" }) do
-            MainFrame:GetPropertyChangedSignal(property):Connect(updateEdges)
-        end
-        ScreenGui.Destroying:Connect(function()
-            for _, shadow in ipairs(layers) do
-                if shadow and shadow.Parent then pcall(function() shadow:Destroy() end) end
-            end
-        end)
-        updateEdges()
-    end
+    -- Soft violet smoke (OuterSmoke) surrounds the window without heavy black CharcoalEdge shadow frames
 
     local MainStroke = Instance.new("UIStroke")
     MainStroke.Thickness = 1
