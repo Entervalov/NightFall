@@ -1835,7 +1835,6 @@ function Nightfall:CreateWindow(options)
         arc(14, 14, 5, -90, 90),
         { 14, 19, 9, 19 },
     }
-    -- New Keybinds tab & feature icons
     ICON_PATHS[ICONS.Keyboard] = {
         { 2, 6, 22, 6, 22, 18, 2, 18, 2, 6 },
         { 6, 10, 8, 10 },
@@ -1905,12 +1904,10 @@ function Nightfall:CreateWindow(options)
         { 17, 3, 21, 7, 17, 8 },
     }
     ICON_PATHS[ICONS.HPBar] = {
-        -- Heart silhouette with clean ECG heartbeat line
         { 12, 20.5, 5.2, 14.5, 2.8, 11.2, 2.8, 8.2, 4.6, 5.6, 7.6, 4.8, 10.4, 5.8, 12, 7.8, 13.6, 5.8, 16.4, 4.8, 19.4, 5.6, 21.2, 8.2, 21.2, 11.2, 18.8, 14.5, 12, 20.5 },
         { 6.2, 12, 9.2, 12, 10.5, 9.2, 12.2, 14.8, 13.8, 11, 15.2, 12, 17.8, 12 },
     }
     ICON_PATHS[ICONS.DistanceTag] = {
-        -- Two vertical markers with a double-headed distance arrow between them
         { 3, 6, 3, 18 },
         { 21, 6, 21, 18 },
         { 6, 12, 18, 12 },
@@ -2338,7 +2335,6 @@ function Nightfall:CreateWindow(options)
     MainCorner.CornerRadius = UDim.new(0, 16)
     MainCorner.Parent = MainFrame
 
-    -- Soft violet smoke (OuterSmoke) surrounds the window without heavy black CharcoalEdge shadow frames
 
     local MainStroke = Instance.new("UIStroke")
     MainStroke.Thickness = 1
@@ -2758,7 +2754,6 @@ function Nightfall:CreateWindow(options)
     local tabs = {}
     local chooseTabFn = nil
 
-    -- Header SearchBar (sits in TitleBar right next to Prison Life / Online badge)
     local SearchBar = Instance.new("Frame")
     SearchBar.Name = "SearchBar"
     SearchBar.AnchorPoint = Vector2.new(1, 0.5)
@@ -2814,7 +2809,6 @@ function Nightfall:CreateWindow(options)
     SearchClear.ZIndex = 13
     SearchClear.Parent = SearchBar
 
-    -- Global cross-tab search results overlay (covers ContentArea only while searching)
     local SearchOverlay = Instance.new("ScrollingFrame")
     SearchOverlay.Name = "SearchOverlay"
     SearchOverlay.Position = UDim2.fromOffset(0, 0)
@@ -4475,7 +4469,6 @@ function Nightfall:CreateWindow(options)
                 end
                 return
             end
-            -- Keep OuterSmoke and CharcoalEdge visible while dragging for a seamless feel
             if decorHidden then
                 decorHidden = false
                 dragDecor(false)
@@ -5766,7 +5759,6 @@ function Nightfall:CreateWindow(options)
                 setDecorVisible(true)
             end
 
-            -- Only 2 lightweight tweens total (window position + bloom) for zero FPS drop on toggle
             local info = TweenInfo.new(
                 shouldOpen and 0.22 or 0.16,
                 Enum.EasingStyle.Quart,
@@ -6033,7 +6025,6 @@ function Nightfall:CreateWindow(options)
         rejoinserver = ICONS.Rejoin,
         hotbarhpbar = ICONS.HPBar,
         keybindnotifications = ICONS.Keyboard,
-        -- Missing Keybinds tab feature icons
         teleporttowaypoint = ICONS.Waypoint,
         tptonearestcar = ICONS.CarTP,
         infjump = ICONS.InfJump,
@@ -6142,7 +6133,6 @@ function Nightfall:CreateWindow(options)
         local tab = {}
         local sectionBody = page
         local groups = {}
-        -- Shared Favorites registry across all tabs
         if not window._favState then
             local HttpSvc = game:GetService("HttpService")
             local FAV_ROOT, FAV_FILE = "NightFall", "NightFall/favorites.json"
@@ -6224,10 +6214,8 @@ function Nightfall:CreateWindow(options)
                         end
                         local mirrorCtrl = state.FavTab:_CreateMirrorToggle(mirrorCfg, spec)
                         if spec.MirrorControl and spec.MirrorControl.Frame then
-                            -- previous mirror was destroyed above
                         end
                         spec.MirrorControl = mirrorCtrl
-                        -- Mirror all child sub-settings (Toggle, Slider, Dropdown, Keybind)
                         for _, childSpec in ipairs(spec.Children) do
                             local cc = {}
                             for k, v in pairs(childSpec.Config) do cc[k] = v end
@@ -6393,7 +6381,6 @@ function Nightfall:CreateWindow(options)
                 arrow.ImageColor3 = indent.Visible and THEME.AccentPurp or THEME.TextMuted
             end)
             owner.Settings = indent
-            -- Nudge FavoriteStar left when the sub-settings arrow appears
             if owner.Frame then
                 local star = owner.Frame:FindFirstChild("FavoriteStar")
                 if star then
@@ -6725,7 +6712,6 @@ function Nightfall:CreateWindow(options)
                 }
                 favState.Specs[config.Title] = spec
                 attachStarButton(control.Frame, config.Title, spec)
-                -- Sync original -> Favorites mirror whenever Set() is called programmatically
                 local origSet = control.Set
                 if type(origSet) == "function" then
                     control.Set = function(self, value, silent)
@@ -7894,7 +7880,6 @@ function Nightfall:CreateHUD(opts)
         return bar
     end
 
-    -- 1. WATERMARK (fixed top-right, non-draggable)
     local wmFrame = mk("Frame", {
         Name = "Watermark",
         AnchorPoint = Vector2.new(1, 0),
@@ -7993,7 +7978,6 @@ function Nightfall:CreateHUD(opts)
         return badge
     end
 
-    -- 2. SESSION STATS CARD
     local statsFrame = mk("Frame", {
         Name = "SessionStats",
         Position = UDim2.fromOffset(16, 62),
@@ -8078,7 +8062,6 @@ function Nightfall:CreateHUD(opts)
     local statHits = makeStatTile("HITS", NF.TextPrimary)
     makeDraggable(statsFrame, statsHeader)
 
-    -- 3. 2D RADAR
     local initRadarSize = math.clamp(tonumber(Settings.RadarSize) or 176, 120, 260)
     local radarFrame = mk("Frame", {
         Name = "Radar2D",
@@ -8144,7 +8127,6 @@ function Nightfall:CreateHUD(opts)
     mk("UICorner", { CornerRadius = UDim.new(1, 0) }, radarCanvas)
     mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.3 }, radarCanvas)
 
-    -- Concentric rings + subtle crosshairs
     for _, frac in ipairs({ 0.33, 0.66, 0.99 }) do
         local ring = mk("Frame", {
             AnchorPoint = Vector2.new(0.5, 0.5),
@@ -8159,7 +8141,6 @@ function Nightfall:CreateHUD(opts)
     mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = NF.Border, BackgroundTransparency = 0.62, BorderSizePixel = 0 }, radarCanvas)
     mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = NF.Border, BackgroundTransparency = 0.62, BorderSizePixel = 0 }, radarCanvas)
 
-    -- Proper V-shaped FOV cone pivoted from exact center dot (no X crossing!)
     local function makeFovRay(angleDeg)
         local pivot = mk("Frame", {
             AnchorPoint = Vector2.new(0.5, 0.5),
@@ -8183,7 +8164,6 @@ function Nightfall:CreateHUD(opts)
     makeFovRay(-35)
     makeFovRay(35)
 
-    -- Local player center marker (crisp dot + subtle directional tip upward)
     local selfArrow = mk("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0.5, 0, 0.5, -6),
@@ -8220,7 +8200,6 @@ function Nightfall:CreateHUD(opts)
         }, radarCanvas)
         mk("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
         local stroke = mk("UIStroke", { Color = Color3.fromRGB(0, 0, 0), Thickness = 1, Transparency = 0.25 }, dot)
-        -- Facing direction indicator (rotates around dot center to show where the player looks)
         local lookPivot = mk("Frame", {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
@@ -8277,7 +8256,6 @@ function Nightfall:CreateHUD(opts)
     local lastRadarUpdate = 0
     local lastHpInt, lastMaxHpInt, lastHpPx = -1, -1, -1
 
-    -- 5. HOTBAR HP BAR (above weapon hotbar)
     local hpFrame = mk("Frame", {
         Name = "HotbarHPBar",
         AnchorPoint = Vector2.new(0.5, 1),
@@ -8314,7 +8292,6 @@ function Nightfall:CreateHUD(opts)
 
     local displayedHpFrac = 1
 
-    -- 6. CUSTOM NIGHTFALL PLAYER LIST (replaces default Roblox PlayerList, toggle with Tab)
     local StarterGui = game:GetService("StarterGui")
     local avatarCache = {}
     local plVisibleByTab = true
@@ -8421,7 +8398,6 @@ function Nightfall:CreateHUD(opts)
         setPlayerListAnimated(false)
     end)
 
-    -- Resize grip at bottom-left corner (matches NightFall main window grip)
     local plGrip = mk("TextButton", {
         Name = "PlayerListResizeGrip",
         AnchorPoint = Vector2.new(0, 1),
@@ -8495,7 +8471,6 @@ function Nightfall:CreateHUD(opts)
         local _, _, myRoot = getCharacter()
         local myPos = myRoot and myRoot.Position or nil
 
-        -- Group players by team
         local teamBuckets = {}
         local teamColors = {}
         local teamOrder = {}
@@ -8514,7 +8489,6 @@ function Nightfall:CreateHUD(opts)
             table.insert(teamBuckets[tName], p)
         end
 
-        -- Sort teams strictly: Guards -> Inmates -> Neutral -> Criminals -> others
         local TEAM_PRIORITY = {
             guards = 1,
             inmates = 2,
@@ -8838,7 +8812,6 @@ function Nightfall:CreateHUD(opts)
             local cam = Workspace.CurrentCamera
             local _, _, myRoot = getCharacter()
             if cam and myRoot then
-                -- Exact camera forward/right projection onto XZ plane (forward = straight UP on radar)
                 local look = cam.CFrame.LookVector
                 local fX, fZ = look.X, look.Z
                 local fLen = math.sqrt(fX * fX + fZ * fZ)
@@ -8914,7 +8887,6 @@ function Nightfall:CreateHUD(opts)
         end
     end))
 
-    -- 4. DEDICATED PLAYER JOIN / LEAVE FEED (SEPARATE FROM KILLFEED)
     local eventFeed = mk("Frame", {
         Name = "JoinLeaveFeed",
         AnchorPoint = Vector2.new(0, 1),
