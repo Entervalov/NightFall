@@ -146,6 +146,7 @@ function Nightfall:CreateWindow(options)
         JoinLeave = "local:join-leave",
         Rejoin = "local:rejoin",
         HPBar = "local:hp-bar",
+        Search = "local:search",
     }
 
     local ICON_PATHS = {
@@ -1905,6 +1906,10 @@ function Nightfall:CreateWindow(options)
         { 12, 7.5, 12, 16.5 },
         { 7.5, 12, 16.5, 12 },
     }
+    ICON_PATHS[ICONS.Search] = {
+        arc(10.5, 10.5, 6.5, 0, 360),
+        { 15.5, 15.5, 20.5, 20.5 },
+    }
     ICON_PATHS[ICONS.Criminal] = {
         {
             3,
@@ -2768,30 +2773,36 @@ function Nightfall:CreateWindow(options)
     ContentArea.ZIndex = 6
     ContentArea.Parent = Body
 
-    -- Live Search bar across active tab
+    local activeTab = nil
+    local tabs = {}
+    local chooseTabFn = nil
+
+    -- Header SearchBar (sits in TitleBar right next to Prison Life / Online badge)
     local SearchBar = Instance.new("Frame")
     SearchBar.Name = "SearchBar"
-    SearchBar.Size = UDim2.new(1, -20, 0, 34)
-    SearchBar.Position = UDim2.fromOffset(8, 4)
+    SearchBar.AnchorPoint = Vector2.new(1, 0.5)
+    SearchBar.Size = UDim2.fromOffset(275, 36)
+    SearchBar.Position = UDim2.new(1, -298, 0, 99)
     SearchBar.BackgroundColor3 = THEME.BgPanel
-    SearchBar.ZIndex = 8
-    SearchBar.Parent = ContentArea
+    SearchBar.BackgroundTransparency = 0.08
+    SearchBar.ZIndex = 12
+    SearchBar.Parent = TitleBar
     local sbCorner = Instance.new("UICorner")
-    sbCorner.CornerRadius = UDim.new(0, 8)
+    sbCorner.CornerRadius = UDim.new(0, 9)
     sbCorner.Parent = SearchBar
     local sbStroke = Instance.new("UIStroke")
     sbStroke.Color = THEME.Border
-    sbStroke.Transparency = 0.45
+    sbStroke.Transparency = 0.35
     sbStroke.Parent = SearchBar
 
     local SearchIcon = createVectorIcon(
         SearchBar,
-        ICONS.Eye,
+        ICONS.Search,
         UDim2.fromOffset(16, 16),
-        THEME.TextMuted,
-        UDim2.fromOffset(10, 9)
+        THEME.AccentPurp,
+        UDim2.fromOffset(11, 10)
     )
-    SearchIcon.ZIndex = 9
+    SearchIcon.ZIndex = 13
 
     local SearchInput = Instance.new("TextBox")
     SearchInput.Name = "SearchInput"
@@ -2801,12 +2812,12 @@ function Nightfall:CreateWindow(options)
     SearchInput.Font = Enum.Font.Code
     SearchInput.TextSize = 14
     SearchInput.TextColor3 = THEME.TextPrimary
-    SearchInput.PlaceholderText = "Search features..."
+    SearchInput.PlaceholderText = "Search all tabs..."
     SearchInput.PlaceholderColor3 = THEME.TextMuted
     SearchInput.Text = ""
     SearchInput.ClearTextOnFocus = false
     SearchInput.TextXAlignment = Enum.TextXAlignment.Left
-    SearchInput.ZIndex = 9
+    SearchInput.ZIndex = 13
     SearchInput.Parent = SearchBar
 
     local SearchClear = Instance.new("TextButton")
@@ -2819,48 +2830,261 @@ function Nightfall:CreateWindow(options)
     SearchClear.TextSize = 16
     SearchClear.TextColor3 = THEME.TextMuted
     SearchClear.Visible = false
-    SearchClear.ZIndex = 9
+    SearchClear.ZIndex = 13
     SearchClear.Parent = SearchBar
 
-    local activeTab = nil
+    -- Global cross-tab search results overlay (covers ContentArea only while searching)
+    local SearchOverlay = Instance.new("ScrollingFrame")
+    SearchOverlay.Name = "SearchOverlay"
+    SearchOverlay.Position = UDim2.fromOffset(0, 0)
+    SearchOverlay.Size = UDim2.fromScale(1, 1)
+    SearchOverlay.BackgroundColor3 = THEME.BgMain
+    SearchOverlay.BackgroundTransparency = 0.04
+    SearchOverlay.BorderSizePixel = 0
+    SearchOverlay.ScrollBarThickness = 3
+    SearchOverlay.ScrollBarImageColor3 = Color3.fromRGB(75, 63, 91)
+    SearchOverlay.ScrollBarImageTransparency = 0.3
+    SearchOverlay.CanvasSize = UDim2.new()
+    SearchOverlay.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    SearchOverlay.Visible = false
+    SearchOverlay.ZIndex = 20
+    SearchOverlay.Parent = ContentArea
+    local soPad = Instance.new("UIPadding")
+    soPad.PaddingTop = UDim.new(0, 6)
+    soPad.PaddingBottom = UDim.new(0, 16)
+    soPad.PaddingLeft = UDim.new(0, 8)
+    soPad.PaddingRight = UDim.new(0, 12)
+    soPad.Parent = SearchOverlay
+    local soList = Instance.new("UIListLayout")
+    soList.SortOrder = Enum.SortOrder.LayoutOrder
+    soList.Padding = UDim.new(0, 6)
+    soList.Parent = SearchOverlay
+
+    local function clearSearchResults()
+        for _, ch in ipairs(SearchOverlay:GetChildren()) do
+            if ch:IsA("GuiObject") then ch:Destroy() end
+        end
+    end
+
+    local function collectCardsFromPage(page)
+        local out = {}
+        local seen = {}
+        local function scanContainer(container)
+            for _, child in ipairs(container:GetChildren()) do
+                if child:IsA("Frame") and child.Name ~= "FunctionSettings" then
+                    local body = child:FindFirstChild("SectionBody")
+                        or child:FindFirstChild("Content")
+                        or child:FindFirstChild("Body")
+                    if body and body:IsA("Frame") then
+                        scanContainer(body)
+                    elseif not seen[child] then
+                        local bestTitle, bestDesc = nil, ""
+                        for _, sub in ipairs(child:GetChildren()) do
+                            if sub:IsA("TextLabel") and sub.Text and sub.Text ~= "" then
+                                if sub.Name == "ControlDescription" then
+                                    bestDesc = sub.Text
+                                elseif not bestTitle then
+                                    bestTitle = sub.Text
+                                end
+                            end
+                        end
+                        if bestTitle and bestTitle ~= "" and bestTitle:lower() ~= "welcome to nightfall!" then
+                            -- Skip plain section header bars (short frames with only title + collapse btn)
+                            local isSectionHeader = (child.Name:lower():find("section") ~= nil) and (child:FindFirstChild("UIStroke") == nil)
+                            if not isSectionHeader then
+                                seen[child] = true
+                                table.insert(out, {
+                                    Card = child,
+                                    Title = bestTitle,
+                                    Desc = bestDesc,
+                                })
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        scanContainer(page)
+        return out
+    end
+
+    local function flashCardHighlight(cardFrame)
+        if not cardFrame or not cardFrame.Parent then return end
+        local stroke = cardFrame:FindFirstChildOfClass("UIStroke")
+        if not stroke then return end
+        local origColor, origTransp = stroke.Color, stroke.Transparency
+        stroke.Color = THEME.BorderActive
+        stroke.Transparency = 0
+        task.delay(1.1, function()
+            if stroke and stroke.Parent then
+                TweenService:Create(stroke, TweenInfo.new(0.35), {
+                    Color = origColor,
+                    Transparency = origTransp,
+                }):Play()
+            end
+        end)
+    end
+
     local function applySearchFilter(query)
         local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
         SearchClear.Visible = (q ~= "")
-        if not activeTab or not activeTab.Page then return end
-        local function cardMatches(cardFrame)
-            if q == "" then return true end
-            for _, desc in ipairs(cardFrame:GetDescendants()) do
-                if desc:IsA("TextLabel") and desc.Text and desc.Text:lower():find(q, 1, true) then
-                    return true
-                end
-            end
-            return false
+        if q == "" then
+            SearchOverlay.Visible = false
+            clearSearchResults()
+            if activeTab and activeTab.Page then activeTab.Page.Visible = true end
+            return
         end
-        for _, child in ipairs(activeTab.Page:GetChildren()) do
-            if child:IsA("Frame") then
-                local body = child:FindFirstChild("SectionBody")
-                    or child:FindFirstChild("Content")
-                    or child:FindFirstChild("Body")
-                if body and body:IsA("Frame") then
-                    local anyVisible = false
-                    for _, item in ipairs(body:GetChildren()) do
-                        if item:IsA("Frame") and item.Name ~= "FunctionSettings" then
-                            local show = cardMatches(item)
-                            item.Visible = show
-                            if show then anyVisible = true end
-                        elseif item.Name == "FunctionSettings" and q ~= "" then
-                            item.Visible = false
-                        end
+
+        clearSearchResults()
+        SearchOverlay.Visible = true
+        if activeTab and activeTab.Page then activeTab.Page.Visible = false end
+
+        local matches = {}
+        local tabOrderList = {}
+        for tabName, tabData in pairs(tabs) do
+            table.insert(tabOrderList, { Name = tabName, Data = tabData, Order = tabData.Button and tabData.Button.LayoutOrder or 999 })
+        end
+        table.sort(tabOrderList, function(a, b) return a.Order < b.Order end)
+
+        for _, tInfo in ipairs(tabOrderList) do
+            local tabName, tabData = tInfo.Name, tInfo.Data
+            if tabData and tabData.Page then
+                local items = collectCardsFromPage(tabData.Page)
+                for _, item in ipairs(items) do
+                    local tl = item.Title:lower()
+                    local dl = item.Desc:lower()
+                    local ntl = tabName:lower()
+                    local score = 0
+                    if tl == q then score = 100
+                    elseif tl:find(q, 1, true) == 1 then score = 80
+                    elseif tl:find(q, 1, true) then score = 60
+                    elseif dl:find(q, 1, true) then score = 35
+                    elseif ntl:find(q, 1, true) then score = 20
                     end
-                    child.Visible = (q == "") or anyVisible or cardMatches(child)
-                else
-                    if child.Name ~= "FunctionSettings" then
-                        child.Visible = cardMatches(child)
-                    elseif q ~= "" then
-                        child.Visible = false
+                    if score > 0 then
+                        table.insert(matches, {
+                            Score = score,
+                            TabName = tabName,
+                            TabData = tabData,
+                            Card = item.Card,
+                            Title = item.Title,
+                            Desc = item.Desc,
+                        })
                     end
                 end
             end
+        end
+
+        table.sort(matches, function(a, b)
+            if a.Score ~= b.Score then return a.Score > b.Score end
+            return a.Title < b.Title
+        end)
+
+        local header = Instance.new("TextLabel")
+        header.LayoutOrder = 0
+        header.Size = UDim2.new(1, 0, 0, 22)
+        header.BackgroundTransparency = 1
+        header.Font = Enum.Font.Code
+        header.TextSize = 12
+        header.TextColor3 = THEME.TextMuted
+        header.TextXAlignment = Enum.TextXAlignment.Left
+        header.Text = (#matches == 0)
+            and ('No results for "' .. query .. '"')
+            or (tostring(#matches) .. (#matches == 1 and " result" or " results") .. ' across all tabs')
+        header.ZIndex = 21
+        header.Parent = SearchOverlay
+
+        local maxShown = math.min(#matches, 40)
+        for i = 1, maxShown do
+            local m = matches[i]
+            local row = Instance.new("TextButton")
+            row.LayoutOrder = i
+            row.Size = UDim2.new(1, 0, 0, m.Desc ~= "" and 54 or 40)
+            row.BackgroundColor3 = THEME.BgPanel
+            row.AutoButtonColor = false
+            row.Text = ""
+            row.ZIndex = 21
+            row.Parent = SearchOverlay
+            local rc = Instance.new("UICorner")
+            rc.CornerRadius = UDim.new(0, 8)
+            rc.Parent = row
+            local rs = Instance.new("UIStroke")
+            rs.Color = THEME.Border
+            rs.Transparency = 0.45
+            rs.Parent = row
+
+            local titleLbl = Instance.new("TextLabel")
+            titleLbl.Position = UDim2.fromOffset(12, m.Desc ~= "" and 7 or 0)
+            titleLbl.Size = UDim2.new(1, -110, 0, m.Desc ~= "" and 20 or 40)
+            titleLbl.BackgroundTransparency = 1
+            titleLbl.Font = Enum.Font.Code
+            titleLbl.TextSize = 15
+            titleLbl.TextColor3 = THEME.TextPrimary
+            titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+            titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            titleLbl.Text = m.Title
+            titleLbl.ZIndex = 22
+            titleLbl.Parent = row
+
+            if m.Desc ~= "" then
+                local descLbl = Instance.new("TextLabel")
+                descLbl.Position = UDim2.fromOffset(12, 28)
+                descLbl.Size = UDim2.new(1, -110, 0, 18)
+                descLbl.BackgroundTransparency = 1
+                descLbl.Font = Enum.Font.SourceSans
+                descLbl.TextSize = 13
+                descLbl.TextColor3 = THEME.TextSecondary
+                descLbl.TextXAlignment = Enum.TextXAlignment.Left
+                descLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                descLbl.Text = m.Desc
+                descLbl.ZIndex = 22
+                descLbl.Parent = row
+            end
+
+            local tabBadge = Instance.new("TextLabel")
+            tabBadge.AnchorPoint = Vector2.new(1, 0.5)
+            tabBadge.Position = UDim2.new(1, -10, 0.5, 0)
+            tabBadge.Size = UDim2.fromOffset(82, 22)
+            tabBadge.BackgroundColor3 = THEME.PrimaryPurp
+            tabBadge.BackgroundTransparency = 0.72
+            tabBadge.Font = Enum.Font.GothamBold
+            tabBadge.TextSize = 10
+            tabBadge.TextColor3 = THEME.AccentPurp
+            tabBadge.Text = m.TabName
+            tabBadge.ZIndex = 22
+            tabBadge.Parent = row
+            local bc = Instance.new("UICorner")
+            bc.CornerRadius = UDim.new(0, 5)
+            bc.Parent = tabBadge
+
+            row.MouseEnter:Connect(function()
+                rs.Color = THEME.BorderActive
+                rs.Transparency = 0.15
+                row.BackgroundColor3 = THEME.BgPanelHover
+            end)
+            row.MouseLeave:Connect(function()
+                rs.Color = THEME.Border
+                rs.Transparency = 0.45
+                row.BackgroundColor3 = THEME.BgPanel
+            end)
+            row.Activated:Connect(function()
+                SearchInput.Text = ""
+                SearchOverlay.Visible = false
+                clearSearchResults()
+                if chooseTabFn then
+                    chooseTabFn(m.TabData)
+                elseif m.TabData and m.TabData.Page then
+                    for _, td in pairs(tabs) do td.Page.Visible = (td == m.TabData) end
+                    activeTab = m.TabData
+                end
+                task.delay(0.08, function()
+                    if m.TabData and m.TabData.Page and m.Card and m.Card.Parent then
+                        local relY = m.Card.AbsolutePosition.Y - m.TabData.Page.AbsolutePosition.Y + m.TabData.Page.CanvasPosition.Y - 24
+                        m.TabData.Page.CanvasPosition = Vector2.new(0, math.max(0, relY))
+                        flashCardHighlight(m.Card)
+                    end
+                end)
+            end)
         end
     end
     SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
@@ -2868,11 +3092,11 @@ function Nightfall:CreateWindow(options)
     end)
     SearchInput.Focused:Connect(function()
         sbStroke.Color = THEME.BorderActive
-        sbStroke.Transparency = 0.2
+        sbStroke.Transparency = 0.15
     end)
     SearchInput.FocusLost:Connect(function()
         sbStroke.Color = THEME.Border
-        sbStroke.Transparency = 0.45
+        sbStroke.Transparency = 0.35
     end)
     SearchClear.Activated:Connect(function()
         SearchInput.Text = ""
@@ -3047,7 +3271,6 @@ function Nightfall:CreateWindow(options)
     ConsoleFooter.ZIndex = 7
     ConsoleFooter.Parent = ConsoleFrame
 
-    local tabs = {}
     local tabOrder = 0
     local pageTween
     local pageFade
@@ -3123,8 +3346,8 @@ function Nightfall:CreateWindow(options)
 
         local page = Instance.new("ScrollingFrame")
         page.Name = name .. "Page"
-        page.Position = UDim2.fromOffset(0, 44)
-        page.Size = UDim2.new(1, 0, 1, -44)
+        page.Position = UDim2.fromOffset(0, 0)
+        page.Size = UDim2.new(1, 0, 1, 0)
         page.BackgroundTransparency = 1
         page.BorderSizePixel = 0
         page.ScrollBarThickness = 2
@@ -5850,6 +6073,7 @@ function Nightfall:CreateWindow(options)
         end
         activeTab = data
     end
+    chooseTabFn = choose
 
     function window:Tab(config)
         local name = config.Title or "Tab"
