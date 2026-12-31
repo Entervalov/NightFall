@@ -2326,26 +2326,33 @@ function Nightfall:CreateWindow(options)
 
     do
         local layers = {}
-        for i = 1, 10 do
+        local specs = {
+            { spread = 6,  transp = 0.78 },
+            { spread = 13, transp = 0.86 },
+            { spread = 20, transp = 0.93 },
+        }
+        for i, spec in ipairs(specs) do
             local shadow = Instance.new("Frame")
             shadow.Name = "CharcoalEdge" .. i
             shadow.BackgroundColor3 = Color3.fromRGB(2, 2, 5)
-            shadow.BackgroundTransparency = 0.88 + i * 0.008
+            shadow.BackgroundTransparency = spec.transp
             shadow.BorderSizePixel = 0
             shadow.ZIndex = 2
             shadow.Parent = ScreenGui
             local corner = Instance.new("UICorner")
-            corner.CornerRadius = UDim.new(0, 16 + i * 2)
+            corner.CornerRadius = UDim.new(0, 16 + spec.spread)
             corner.Parent = shadow
-            layers[i] = shadow
+            layers[i] = { Frame = shadow, Spread = spec.spread }
         end
         local function updateEdges()
-            for i, shadow in ipairs(layers) do
-                local spread = i * 2
-                shadow.Parent = MainFrame.Parent
+            for _, entry in ipairs(layers) do
+                local shadow, spread = entry.Frame, entry.Spread
+                if shadow.Parent ~= MainFrame.Parent then
+                    shadow.Parent = MainFrame.Parent
+                end
                 shadow.Position = MainFrame.Position + UDim2.fromOffset(-spread, -spread + 3)
                 shadow.Size = MainFrame.Size + UDim2.fromOffset(spread * 2, spread * 2)
-                shadow.Visible = MainFrame.Visible and not isWindowAnimating
+                shadow.Visible = MainFrame.Visible
             end
         end
         for _, property in ipairs({
@@ -2357,8 +2364,8 @@ function Nightfall:CreateWindow(options)
             MainFrame:GetPropertyChangedSignal(property):Connect(updateEdges)
         end
         ScreenGui.Destroying:Connect(function()
-            for _, shadow in ipairs(layers) do
-                shadow:Destroy()
+            for _, entry in ipairs(layers) do
+                entry.Frame:Destroy()
             end
         end)
         updateEdges()
@@ -4499,9 +4506,10 @@ function Nightfall:CreateWindow(options)
                 end
                 return
             end
-            if not decorHidden then
-                decorHidden = true
-                dragDecor(true)
+            -- Keep OuterSmoke and CharcoalEdge visible while dragging for a seamless feel
+            if decorHidden then
+                decorHidden = false
+                dragDecor(false)
             end
             local pointer
             if dragInput and dragInput.UserInputType == Enum.UserInputType.Touch then
@@ -4558,6 +4566,7 @@ function Nightfall:CreateWindow(options)
         previewStroke.Transparency = 0.2
         previewStroke.Parent = resizePreview
         local resizePointer
+        local lastPreviewRadius = -1
         grip.InputBegan:Connect(function(input)
             if isWindowAnimating then
                 return
@@ -4569,13 +4578,22 @@ function Nightfall:CreateWindow(options)
                 resizing = true
                 dragging = false
                 expanded = false
-                resizeStart, originalScale = input.Position, scale.Scale
-                resizePointer = input.Position
+                if input.UserInputType == Enum.UserInputType.Touch then
+                    resizeStart = input.Position
+                    resizePointer = input.Position
+                else
+                    local m = UserInputService:GetMouseLocation()
+                    resizeStart = Vector3.new(m.X, m.Y, 0)
+                    resizePointer = resizeStart
+                end
+                originalScale = scale.Scale
                 resizeOrigin = MainFrame.AbsolutePosition
                 local screenOrigin = ScreenGui.AbsolutePosition
                 resizePreview.Position = UDim2.fromOffset(resizeOrigin.X - screenOrigin.X, resizeOrigin.Y - screenOrigin.Y)
                 resizePreview.Size = UDim2.fromOffset(1200 * scale.Scale, 630 * scale.Scale)
-                previewCorner.CornerRadius = UDim.new(0, math.round(12 * scale.Scale))
+                local r = math.round(12 * scale.Scale)
+                previewCorner.CornerRadius = UDim.new(0, r)
+                lastPreviewRadius = r
                 resizePreview.Visible = true
                 resizeTouch = input
             end
@@ -4584,28 +4602,41 @@ function Nightfall:CreateWindow(options)
             if not resizing then
                 return
             end
-            if input.UserInputType ~= Enum.UserInputType.MouseMovement and input ~= resizeTouch then
-                return
+            if input.UserInputType == Enum.UserInputType.Touch and input == resizeTouch then
+                resizePointer = input.Position
             end
-            resizePointer = input.Position
         end)
         connect(game:GetService("RunService").RenderStepped, function()
             if resizing and isWindowAnimating then
                 resizePreview.Visible = false
                 resizing = false
             end
-            if not resizing or not resizePointer then
+            if not resizing then
                 return
             end
-            local delta = resizePointer - resizeStart
+            local pointer
+            if resizeTouch and resizeTouch.UserInputType == Enum.UserInputType.Touch then
+                pointer = resizePointer
+            else
+                local m = UserInputService:GetMouseLocation()
+                pointer = Vector3.new(m.X, m.Y, 0)
+            end
+            if not pointer or not resizeStart then
+                return
+            end
+            local delta = pointer - resizeStart
             local change = (delta.X * 1200 + delta.Y * 630) / (1200 * 1200 + 630 * 630)
             local nextScale = math.clamp(originalScale + change, math.min(0.5, scaleLimit()), scaleLimit())
-            if math.abs(nextScale - requestedScale) < 0.001 then
+            if nextScale == requestedScale then
                 return
             end
             requestedScale = nextScale
             resizePreview.Size = UDim2.fromOffset(1200 * requestedScale, 630 * requestedScale)
-            previewCorner.CornerRadius = UDim.new(0, math.round(12 * requestedScale))
+            local r = math.round(12 * requestedScale)
+            if r ~= lastPreviewRadius then
+                lastPreviewRadius = r
+                previewCorner.CornerRadius = UDim.new(0, r)
+            end
         end)
         connect(UserInputService.InputEnded, function(input)
             if input == resizeTouch or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -5297,26 +5328,23 @@ function Nightfall:CreateWindow(options)
         local smokeSeed = Random.new():NextInteger(1, 2147483646)
         smoke:SetAttribute("Seed", smokeSeed)
         local rng = Random.new(smokeSeed)
-        for i = 1, 15 do
-            local horizontal = i <= 10
-            local x = horizontal and rng:NextNumber(0, 1200) or (i % 2 == 0 and -8 or 1190)
-            local y = horizontal and (i % 2 == 0 and -9 or 622) or rng:NextNumber(0, 630)
-            local radius = rng:NextNumber(55, 100)
-            for layer = 1, 2 do
-                local r = radius * (layer == 1 and 1 or 0.7)
-                local puff = Instance.new("ImageLabel")
-                puff.Name = "VioletSmokeWisp"
-                puff.BackgroundTransparency = 1
-                puff.Image = "rbxasset://textures/particles/smoke_main.dds"
-                puff.ImageColor3 = layer == 1 and Color3.fromRGB(23, 13, 40) or Color3.fromRGB(92, 40, 142)
-                puff.ImageTransparency = layer == 1 and 0.45 or 0.78
-                puff.Rotation = rng:NextNumber(-180, 180)
-                puff.AnchorPoint = Vector2.new(0.5, 0.5)
-                puff.Position = UDim2.fromOffset(x, y)
-                puff.Size = UDim2.fromOffset(r * 2, r * 1.5)
-                puff.ZIndex = 1
-                puff.Parent = smoke
-            end
+        for i = 1, 8 do
+            local horizontal = i <= 6
+            local x = horizontal and rng:NextNumber(80, 1120) or (i == 7 and -8 or 1190)
+            local y = horizontal and (i % 2 == 0 and -9 or 622) or rng:NextNumber(120, 510)
+            local radius = rng:NextNumber(65, 105)
+            local puff = Instance.new("ImageLabel")
+            puff.Name = "VioletSmokeWisp"
+            puff.BackgroundTransparency = 1
+            puff.Image = "rbxasset://textures/particles/smoke_main.dds"
+            puff.ImageColor3 = (i % 2 == 0) and Color3.fromRGB(68, 30, 115) or Color3.fromRGB(36, 18, 62)
+            puff.ImageTransparency = (i % 2 == 0) and 0.64 or 0.52
+            puff.Rotation = rng:NextNumber(-180, 180)
+            puff.AnchorPoint = Vector2.new(0.5, 0.5)
+            puff.Position = UDim2.fromOffset(x, y)
+            puff.Size = UDim2.fromOffset(radius * 2.1, radius * 1.6)
+            puff.ZIndex = 1
+            puff.Parent = smoke
         end
         local function syncSmoke()
             smoke.Position = MainFrame.Position
@@ -5445,44 +5473,38 @@ function Nightfall:CreateWindow(options)
         MainFrame.Visible = false
         OuterBloom.Visible = false
         task.spawn(function()
-            local started = os.clock()
-            TweenService:Create(loaderScale, TweenInfo.new(0.3, Enum.EasingStyle.Quart), {
+            TweenService:Create(loaderScale, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
                 Scale = 1,
             }):Play()
-            TweenService:Create(fill, TweenInfo.new(0.4), {
-                Size = UDim2.fromScale(0.45, 1),
-            }):Play()
-            local content = game:GetService("ContentProvider")
-            pcall(function()
-                content:PreloadAsync({
-                    TitleLabel,
-                    WelcomeTitle,
-                    ConsoleTitle,
-                    smoke,
-                })
-            end)
-            if not ScreenGui.Parent then
-                return
-            end
-            status.Text = "Finalizing NightFall..."
-            local progress = TweenService:Create(fill, TweenInfo.new(0.45), {
+            local progress = TweenService:Create(fill, TweenInfo.new(0.45, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
                 Size = UDim2.fromScale(1, 1),
             })
             progress:Play()
-            progress.Completed:Wait()
-            task.wait(math.max(0, 1.1 - (os.clock() - started)))
+            task.wait(0.24)
             if not ScreenGui.Parent then
                 return
             end
             status.Text = "Ready"
-            local close = TweenService:Create(loading, TweenInfo.new(0.2), {
+            progress.Completed:Wait()
+            if not ScreenGui.Parent then
+                return
+            end
+            local close = TweenService:Create(loading, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
                 BackgroundTransparency = 1,
             })
             close:Play()
             for _, child in ipairs(loading:GetDescendants()) do
                 if child:IsA("TextLabel") then
-                    TweenService:Create(child, TweenInfo.new(0.2), {
+                    TweenService:Create(child, TweenInfo.new(0.18), {
                         TextTransparency = 1,
+                    }):Play()
+                elseif child:IsA("Frame") then
+                    TweenService:Create(child, TweenInfo.new(0.18), {
+                        BackgroundTransparency = 1,
+                    }):Play()
+                elseif child:IsA("UIStroke") then
+                    TweenService:Create(child, TweenInfo.new(0.18), {
+                        Transparency = 1,
                     }):Play()
                 end
             end
@@ -5763,14 +5785,12 @@ function Nightfall:CreateWindow(options)
                 OuterBloom.ImageTransparency = 1
                 MainFrame.Visible = true
                 OuterBloom.Visible = true
-            end
-            -- Keep smoke & shadow attached during the entire slide so they never pop out early
-            if shouldOpen then
                 setDecorVisible(true)
             end
 
+            -- Only 2 lightweight tweens total (window position + bloom) for zero FPS drop on toggle
             local info = TweenInfo.new(
-                shouldOpen and 0.25 or 0.20,
+                shouldOpen and 0.22 or 0.16,
                 Enum.EasingStyle.Quart,
                 shouldOpen and Enum.EasingDirection.Out or Enum.EasingDirection.In
             )
@@ -5781,32 +5801,6 @@ function Nightfall:CreateWindow(options)
             bloomTween = TweenService:Create(OuterBloom, info, {
                 ImageTransparency = shouldOpen and 0.68 or 1,
             })
-            -- Smoothly fade smoke wisps together with the window
-            for _, child in ipairs(windowCanvas:GetChildren()) do
-                if child:IsA("GuiObject") and (child.Name == "OuterSmoke" or child.Name:match("^CharcoalEdge")) then
-                    for _, d in ipairs(child:GetDescendants()) do
-                        if d:IsA("ImageLabel") then
-                            local baseT = d:GetAttribute("BaseImgT")
-                            if baseT == nil then
-                                baseT = d.ImageTransparency
-                                d:SetAttribute("BaseImgT", baseT)
-                            end
-                            TweenService:Create(d, info, {
-                                ImageTransparency = shouldOpen and baseT or 1,
-                            }):Play()
-                        elseif d:IsA("Frame") and d.BackgroundTransparency < 1 then
-                            local baseB = d:GetAttribute("BaseBgT")
-                            if baseB == nil then
-                                baseB = d.BackgroundTransparency
-                                d:SetAttribute("BaseBgT", baseB)
-                            end
-                            TweenService:Create(d, info, {
-                                BackgroundTransparency = shouldOpen and baseB or 1,
-                            }):Play()
-                        end
-                    end
-                end
-            end
             tween.Completed:Once(function(state)
                 if state ~= Enum.PlaybackState.Completed or windowTween ~= tween or not ScreenGui.Parent then
                     return
