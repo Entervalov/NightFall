@@ -147,6 +147,7 @@ function Nightfall:CreateWindow(options)
         Rejoin = "local:rejoin",
         HPBar = "local:hp-bar",
         Search = "local:search",
+        Star = "local:star",
     }
 
     local ICON_PATHS = {
@@ -1813,7 +1814,7 @@ function Nightfall:CreateWindow(options)
 
     local function arc(cx, cy, radius, first, last)
         local points = {}
-        local steps = math.ceil(math.abs(last - first) / 8)
+        local steps = math.max(6, math.ceil(math.abs(last - first) / 14))
         for i = 0, steps do
             local angle = math.rad(first + (last - first) * i / steps)
             table.insert(points, cx + math.cos(angle) * radius)
@@ -1909,6 +1910,9 @@ function Nightfall:CreateWindow(options)
     ICON_PATHS[ICONS.Search] = {
         arc(10.5, 10.5, 6.5, 0, 360),
         { 15.5, 15.5, 20.5, 20.5 },
+    }
+    ICON_PATHS[ICONS.Star] = {
+        { 12, 2.5, 14.9, 8.6, 21.6, 9.5, 16.7, 14.2, 17.9, 20.9, 12, 17.7, 6.1, 20.9, 7.3, 14.2, 2.4, 9.5, 9.1, 8.6, 12, 2.5 },
     }
     ICON_PATHS[ICONS.Criminal] = {
         {
@@ -2166,8 +2170,9 @@ function Nightfall:CreateWindow(options)
             joint(x2, y2)
         end
         local function ring(cx, cy, radius)
-            for i = 0, 47 do
-                local a, b = i * math.pi / 24, (i + 1) * math.pi / 24
+            local segs = 28
+            for i = 0, segs - 1 do
+                local a, b = i * (math.pi * 2 / segs), (i + 1) * (math.pi * 2 / segs)
                 segment(
                     cx + math.cos(a) * radius,
                     cy + math.sin(a) * radius,
@@ -2871,12 +2876,15 @@ function Nightfall:CreateWindow(options)
         local seen = {}
         local function scanContainer(container)
             for _, child in ipairs(container:GetChildren()) do
-                if child:IsA("Frame") and child.Name ~= "FunctionSettings" then
-                    local body = child:FindFirstChild("SectionBody")
+                if child:IsA("Frame") then
+                    local body = child:FindFirstChild("SectionContent")
+                        or child:FindFirstChild("SectionBody")
                         or child:FindFirstChild("Content")
                         or child:FindFirstChild("Body")
                     if body and body:IsA("Frame") then
                         scanContainer(body)
+                    elseif child.Name == "FunctionSettings" then
+                        scanContainer(child)
                     elseif not seen[child] then
                         local bestTitle, bestDesc = nil, ""
                         for _, sub in ipairs(child:GetChildren()) do
@@ -2889,14 +2897,14 @@ function Nightfall:CreateWindow(options)
                             end
                         end
                         if bestTitle and bestTitle ~= "" and bestTitle:lower() ~= "welcome to nightfall!" then
-                            -- Skip plain section header bars (short frames with only title + collapse btn)
-                            local isSectionHeader = (child.Name:lower():find("section") ~= nil) and (child:FindFirstChild("UIStroke") == nil)
+                            local isSectionHeader = (child.Name:sub(1, 8) == "Section_")
                             if not isSectionHeader then
                                 seen[child] = true
                                 table.insert(out, {
                                     Card = child,
                                     Title = bestTitle,
                                     Desc = bestDesc,
+                                    ParentSection = container.Name == "SectionContent" and container or nil,
                                 })
                             end
                         end
@@ -2969,6 +2977,7 @@ function Nightfall:CreateWindow(options)
                             Card = item.Card,
                             Title = item.Title,
                             Desc = item.Desc,
+                            ParentSection = item.ParentSection,
                         })
                     end
                 end
@@ -3079,6 +3088,12 @@ function Nightfall:CreateWindow(options)
                 end
                 task.delay(0.08, function()
                     if m.TabData and m.TabData.Page and m.Card and m.Card.Parent then
+                        if m.ParentSection and m.ParentSection.Parent then
+                            m.ParentSection.Visible = true
+                        end
+                        if m.Card.Parent.Name == "FunctionSettings" then
+                            m.Card.Parent.Visible = true
+                        end
                         local relY = m.Card.AbsolutePosition.Y - m.TabData.Page.AbsolutePosition.Y + m.TabData.Page.CanvasPosition.Y - 24
                         m.TabData.Page.CanvasPosition = Vector2.new(0, math.max(0, relY))
                         flashCardHighlight(m.Card)
@@ -3087,8 +3102,27 @@ function Nightfall:CreateWindow(options)
             end)
         end
     end
+    local _searchSeq = 0
+    local _lastSearchQuery = nil
     SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
-        applySearchFilter(SearchInput.Text)
+        local txt = SearchInput.Text
+        local q = (txt or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+        SearchClear.Visible = (q ~= "")
+        if q == "" then
+            _searchSeq = _searchSeq + 1
+            _lastSearchQuery = ""
+            applySearchFilter("")
+            return
+        end
+        if q == _lastSearchQuery then return end
+        _searchSeq = _searchSeq + 1
+        local seq = _searchSeq
+        task.delay(0.08, function()
+            if seq == _searchSeq then
+                _lastSearchQuery = q
+                applySearchFilter(txt)
+            end
+        end)
     end)
     SearchInput.Focused:Connect(function()
         sbStroke.Color = THEME.BorderActive
@@ -5909,6 +5943,8 @@ function Nightfall:CreateWindow(options)
         ["join-leave"] = ICONS.JoinLeave,
         rejoin = ICONS.Rejoin,
         ["hp-bar"] = ICONS.HPBar,
+        star = ICONS.Star,
+        favorites = ICONS.Star,
     }
 
     local featureIcons = {
@@ -6081,6 +6117,189 @@ function Nightfall:CreateWindow(options)
         local tab = {}
         local sectionBody = page
         local groups = {}
+        -- Shared Favorites registry across all tabs
+        if not window._favState then
+            local HttpSvc = game:GetService("HttpService")
+            local FAV_ROOT, FAV_FILE = "NightFall", "NightFall/favorites.json"
+            local state = {
+                Names = {},
+                Set = {},
+                Specs = {},
+                FavTab = nil,
+                FavPage = nil,
+                RebuildQueued = false,
+            }
+            local function hasFavFS()
+                return typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfile) == "function"
+            end
+            function state.Save()
+                if not hasFavFS() then return end
+                pcall(function()
+                    if typeof(isfolder) == "function" and typeof(makefolder) == "function" then
+                        if not isfolder(FAV_ROOT) then makefolder(FAV_ROOT) end
+                    end
+                    writefile(FAV_FILE, HttpSvc:JSONEncode(state.Names))
+                end)
+            end
+            function state.Load()
+                if not hasFavFS() then return end
+                pcall(function()
+                    if isfile(FAV_FILE) then
+                        local decoded = HttpSvc:JSONDecode(readfile(FAV_FILE))
+                        if type(decoded) == "table" then
+                            state.Names = {}
+                            state.Set = {}
+                            for _, n in ipairs(decoded) do
+                                if type(n) == "string" and n ~= "" and not state.Set[n] then
+                                    state.Set[n] = true
+                                    table.insert(state.Names, n)
+                                end
+                            end
+                        end
+                    end
+                end)
+            end
+            function state.UpdateStars(title)
+                local spec = state.Specs[title]
+                if not spec then return end
+                local isFav = state.Set[title] == true
+                for _, btn in ipairs(spec.StarBtns) do
+                    if btn and btn.Parent then
+                        btn.Text = isFav and "★" or "☆"
+                        btn.TextColor3 = isFav and THEME.AccentGlow or THEME.TextDark
+                    end
+                end
+            end
+            function state.Rebuild()
+                if not state.FavPage or not state.FavTab then return end
+                for _, ch in ipairs(state.FavPage:GetChildren()) do
+                    if ch:IsA("GuiObject") then ch:Destroy() end
+                end
+                local count = 0
+                for _, favTitle in ipairs(state.Names) do
+                    local spec = state.Specs[favTitle]
+                    if spec and spec.Config then
+                        count = count + 1
+                        local origCtrl = spec.Control
+                        local curVal = false
+                        if origCtrl and origCtrl.Get then
+                            local ok, v = pcall(origCtrl.Get, origCtrl)
+                            if ok then curVal = (v == true) end
+                        end
+                        local mirrorCfg = {}
+                        for k, v in pairs(spec.Config) do mirrorCfg[k] = v end
+                        mirrorCfg.Parent = nil
+                        mirrorCfg.Value = curVal
+                        mirrorCfg.Callback = function(v)
+                            if origCtrl and origCtrl.Set then
+                                pcall(origCtrl.Set, origCtrl, v)
+                            elseif spec.Config.Callback then
+                                callback(spec.Config.Callback, v)
+                            end
+                        end
+                        local mirrorCtrl = state.FavTab:_CreateMirrorToggle(mirrorCfg, spec)
+                        if spec.MirrorControl and spec.MirrorControl.Frame then
+                            -- previous mirror was destroyed above
+                        end
+                        spec.MirrorControl = mirrorCtrl
+                        -- Mirror all child sub-settings (Toggle, Slider, Dropdown, Keybind)
+                        for _, childSpec in ipairs(spec.Children) do
+                            local cc = {}
+                            for k, v in pairs(childSpec.Config) do cc[k] = v end
+                            cc.Parent = favTitle
+                            local ref = childSpec.RefControl
+                            if childSpec.Type == "Toggle" then
+                                if ref and ref.Get then
+                                    local ok, v = pcall(ref.Get, ref)
+                                    if ok then cc.Value = (v == true) end
+                                end
+                                cc.Callback = function(v)
+                                    if ref and ref.Set then pcall(ref.Set, ref, v) end
+                                end
+                                state.FavTab:_CreateMirrorSub(childSpec.Type, cc)
+                            elseif childSpec.Type == "Slider" then
+                                if ref and ref.Get then
+                                    local ok, v = pcall(ref.Get, ref)
+                                    if ok and v ~= nil then
+                                        local rcopy = {}
+                                        if type(cc.Value) == "table" then
+                                            for rk, rv in pairs(cc.Value) do rcopy[rk] = rv end
+                                        end
+                                        rcopy.Default = v
+                                        cc.Value = rcopy
+                                    end
+                                end
+                                cc.Callback = function(v)
+                                    if ref and ref.Set then pcall(ref.Set, ref, v) end
+                                end
+                                state.FavTab:_CreateMirrorSub(childSpec.Type, cc)
+                            elseif childSpec.Type == "Dropdown" then
+                                if ref and ref.Get then
+                                    local ok, v = pcall(ref.Get, ref)
+                                    if ok and v ~= nil then cc.Value = v end
+                                end
+                                cc.Callback = function(v)
+                                    if ref and ref.Set then pcall(ref.Set, ref, v) end
+                                end
+                                state.FavTab:_CreateMirrorSub(childSpec.Type, cc)
+                            elseif childSpec.Type == "Keybind" then
+                                if ref and ref.Get then
+                                    local ok, v = pcall(ref.Get, ref)
+                                    if ok and v ~= nil then cc.Value = v end
+                                end
+                                cc.Callback = function(v)
+                                    if ref and ref.Set then pcall(ref.Set, ref, v) end
+                                end
+                                state.FavTab:_CreateMirrorSub(childSpec.Type, cc)
+                            end
+                        end
+                    end
+                end
+                if count == 0 then
+                    local empty = Instance.new("TextLabel")
+                    empty.Size = UDim2.new(1, -12, 0, 64)
+                    empty.BackgroundTransparency = 1
+                    empty.Font = Enum.Font.Code
+                    empty.TextSize = 14
+                    empty.TextColor3 = THEME.TextMuted
+                    empty.TextWrapped = true
+                    empty.Text = "No favorites yet.\nClick ☆ next to any feature to pin it here."
+                    empty.ZIndex = 8
+                    empty.Parent = state.FavPage
+                end
+            end
+            function state.QueueRebuild()
+                if state.RebuildQueued then return end
+                state.RebuildQueued = true
+                task.defer(function()
+                    state.RebuildQueued = false
+                    state.Rebuild()
+                end)
+            end
+            function state.ToggleFavorite(title)
+                if not title or title == "" then return end
+                if state.Set[title] then
+                    state.Set[title] = nil
+                    for i = #state.Names, 1, -1 do
+                        if state.Names[i] == title then table.remove(state.Names, i) end
+                    end
+                else
+                    state.Set[title] = true
+                    table.insert(state.Names, title)
+                end
+                state.Save()
+                state.UpdateStars(title)
+                state.Rebuild()
+            end
+            state.Load()
+            window._favState = state
+        end
+        local favState = window._favState
+        if name == "Favorites" then
+            favState.FavTab = tab
+            favState.FavPage = page
+            favState.QueueRebuild()
+        end
         local function settingsParent(config)
             local owner = config.Parent and groups[config.Parent]
             if not owner then
@@ -6344,6 +6563,102 @@ function Nightfall:CreateWindow(options)
             return ICONS.Package
         end
 
+        local function attachStarButton(frame, title, spec)
+            local starBtn = Instance.new("TextButton")
+            starBtn.Name = "FavoriteStar"
+            starBtn.AnchorPoint = Vector2.new(1, 0.5)
+            starBtn.Position = UDim2.new(1, -68, 0.5, 0)
+            starBtn.Size = UDim2.fromOffset(26, 26)
+            starBtn.BackgroundTransparency = 1
+            starBtn.AutoButtonColor = false
+            local isFav = favState.Set[title] == true
+            starBtn.Text = isFav and "★" or "☆"
+            starBtn.Font = Enum.Font.GothamBold
+            starBtn.TextSize = 18
+            starBtn.TextColor3 = isFav and THEME.AccentGlow or THEME.TextDark
+            starBtn.ZIndex = 12
+            starBtn.Parent = frame
+            starBtn.MouseEnter:Connect(function()
+                if not favState.Set[title] then
+                    starBtn.TextColor3 = THEME.AccentPurp
+                end
+            end)
+            starBtn.MouseLeave:Connect(function()
+                starBtn.TextColor3 = favState.Set[title] and THEME.AccentGlow or THEME.TextDark
+            end)
+            starBtn.Activated:Connect(function()
+                favState.ToggleFavorite(title)
+            end)
+            if spec then
+                table.insert(spec.StarBtns, starBtn)
+            end
+            return starBtn
+        end
+
+        function tab:_CreateMirrorToggle(config, spec)
+            local iconChoice = getToggleIcon(config.Title, config.Icon)
+            local control = createToggleCard(
+                page,
+                config.Title,
+                config.Desc or "",
+                iconChoice,
+                config.Value == true,
+                function(value)
+                    callback(config.Callback, value)
+                end
+            )
+            control.Frame.Size = UDim2.new(1, 0, 0, 64)
+            groups[config.Title] = control
+            for _, child in ipairs(control.Frame:GetChildren()) do
+                if child:IsA("TextLabel") then
+                    child.Size = UDim2.new(1, -152, 0, 22)
+                    child.TextWrapped = true
+                end
+            end
+            attachStarButton(control.Frame, config.Title, spec)
+            return control
+        end
+
+        function tab:_CreateMirrorSub(kind, config)
+            if kind == "Toggle" then
+                local iconChoice = getToggleIcon(config.Title, config.Icon)
+                local control = createToggleCard(
+                    settingsParent(config),
+                    config.Title,
+                    config.Desc or "",
+                    iconChoice,
+                    config.Value == true,
+                    function(value)
+                        callback(config.Callback, value)
+                    end
+                )
+                control.Frame.Size = UDim2.new(1, 0, 0, 64)
+                for _, child in ipairs(control.Frame:GetChildren()) do
+                    if child:IsA("TextLabel") then
+                        child.Size = UDim2.new(1, -122, 0, 22)
+                        child.TextWrapped = true
+                    end
+                end
+                return control
+            elseif kind == "Slider" then
+                local range = config.Value or {}
+                local minimum = tonumber(range.Min) or 0
+                local maximum = math.max(minimum + 0.000001, tonumber(range.Max) or 100)
+                local frame = card(settingsParent(config), config, config.Desc and 112 or 82)
+                local holder = Instance.new("Frame")
+                holder.BackgroundTransparency = 1
+                holder.Size = UDim2.new(1, 0, 0, 34)
+                holder.Position = UDim2.new(0, 0, 1, -40)
+                holder.ZIndex = 8
+                holder.Parent = frame
+                return createSlider(holder, "", minimum, maximum, math.clamp(tonumber(range.Default) or minimum, minimum, maximum), function(v) callback(config.Callback, v) end, config.Step)
+            elseif kind == "Dropdown" then
+                return tab:Dropdown(config)
+            elseif kind == "Keybind" then
+                return tab:Keybind(config)
+            end
+        end
+
         function tab:Toggle(config)
             local iconChoice = getToggleIcon(config.Title, config.Icon)
             local control = createToggleCard(
@@ -6358,10 +6673,47 @@ function Nightfall:CreateWindow(options)
             )
             control.Frame.Size = UDim2.new(1, 0, 0, 64)
             groups[config.Title] = control
+            local isTopLevel = (not config.Parent) and (name ~= "Favorites")
+            local textPad = isTopLevel and -152 or -122
             for _, child in ipairs(control.Frame:GetChildren()) do
                 if child:IsA("TextLabel") then
-                    child.Size = UDim2.new(1, -122, 0, 22)
+                    child.Size = UDim2.new(1, textPad, 0, 22)
                     child.TextWrapped = true
+                end
+            end
+            if isTopLevel and config.Title and not favState.Specs[config.Title] then
+                local spec = {
+                    TabName = name,
+                    Title = config.Title,
+                    Config = config,
+                    Control = control,
+                    MirrorControl = nil,
+                    Children = {},
+                    StarBtns = {},
+                }
+                favState.Specs[config.Title] = spec
+                attachStarButton(control.Frame, config.Title, spec)
+                -- Sync original -> Favorites mirror whenever Set() is called programmatically
+                local origSet = control.Set
+                if type(origSet) == "function" then
+                    control.Set = function(self, value, silent)
+                        origSet(self, value, silent)
+                        if spec.MirrorControl and spec.MirrorControl.Frame and spec.MirrorControl.Frame.Parent then
+                            pcall(spec.MirrorControl.Set, spec.MirrorControl, value, true)
+                        end
+                    end
+                end
+                if favState.Set[config.Title] then
+                    favState.QueueRebuild()
+                end
+            elseif config.Parent and favState.Specs[config.Parent] and name ~= "Favorites" then
+                table.insert(favState.Specs[config.Parent].Children, {
+                    Type = "Toggle",
+                    Config = config,
+                    RefControl = control,
+                })
+                if favState.Set[config.Parent] then
+                    favState.QueueRebuild()
                 end
             end
             function control:Destroy()
@@ -6387,7 +6739,7 @@ function Nightfall:CreateWindow(options)
             holder.Position = UDim2.new(0, 0, 1, -40)
             holder.ZIndex = 8
             holder.Parent = frame
-            return createSlider(
+            local sliderCtrl = createSlider(
                 holder,
                 "",
                 minimum,
@@ -6398,6 +6750,17 @@ function Nightfall:CreateWindow(options)
                 end,
                 config.Step
             )
+            if config.Parent and favState.Specs[config.Parent] and name ~= "Favorites" then
+                table.insert(favState.Specs[config.Parent].Children, {
+                    Type = "Slider",
+                    Config = config,
+                    RefControl = sliderCtrl,
+                })
+                if favState.Set[config.Parent] then
+                    favState.QueueRebuild()
+                end
+            end
+            return sliderCtrl
         end
 
         function tab:Button(config)
@@ -6708,6 +7071,16 @@ function Nightfall:CreateWindow(options)
             end)
             control:Refresh(values)
             display()
+            if config.Parent and favState.Specs[config.Parent] and name ~= "Favorites" then
+                table.insert(favState.Specs[config.Parent].Children, {
+                    Type = "Dropdown",
+                    Config = config,
+                    RefControl = control,
+                })
+                if favState.Set[config.Parent] then
+                    favState.QueueRebuild()
+                end
+            end
             return control
         end
 
