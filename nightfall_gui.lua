@@ -2155,7 +2155,7 @@ function Nightfall:CreateWindow(options)
             corner.Parent = dot
             table.insert(parts, dot)
         end
-        local function segment(x1, y1, x2, y2)
+        local function segment(x1, y1, x2, y2, skipJoints)
             local part = Instance.new("Frame")
             part.AnchorPoint = Vector2.new(0.5, 0.5)
             part.Position = UDim2.fromScale((x1 + x2) / 48, (y1 + y2) / 48)
@@ -2166,18 +2166,21 @@ function Nightfall:CreateWindow(options)
             part.ZIndex = img.ZIndex
             part.Parent = img
             table.insert(parts, part)
-            joint(x1, y1)
-            joint(x2, y2)
+            if not skipJoints then
+                joint(x1, y1)
+                joint(x2, y2)
+            end
         end
         local function ring(cx, cy, radius)
-            local segs = 28
+            local segs = 24
             for i = 0, segs - 1 do
                 local a, b = i * (math.pi * 2 / segs), (i + 1) * (math.pi * 2 / segs)
                 segment(
                     cx + math.cos(a) * radius,
                     cy + math.sin(a) * radius,
                     cx + math.cos(b) * radius,
-                    cy + math.sin(b) * radius
+                    cy + math.sin(b) * radius,
+                    true
                 )
             end
         end
@@ -2325,48 +2328,30 @@ function Nightfall:CreateWindow(options)
     MainCorner.Parent = MainFrame
 
     do
-        local layers = {}
-        local specs = {
-            { spread = 6,  transp = 0.78 },
-            { spread = 13, transp = 0.86 },
-            { spread = 20, transp = 0.93 },
-        }
-        for i, spec in ipairs(specs) do
-            local shadow = Instance.new("Frame")
-            shadow.Name = "CharcoalEdge" .. i
-            shadow.BackgroundColor3 = Color3.fromRGB(2, 2, 5)
-            shadow.BackgroundTransparency = spec.transp
-            shadow.BorderSizePixel = 0
-            shadow.ZIndex = 2
-            shadow.Parent = ScreenGui
-            local corner = Instance.new("UICorner")
-            corner.CornerRadius = UDim.new(0, 16 + spec.spread)
-            corner.Parent = shadow
-            layers[i] = { Frame = shadow, Spread = spec.spread }
-        end
+        -- Single smooth 9-slice drop shadow (1 draw call instead of 10 Frames, zero banding!)
+        local shadow = Instance.new("ImageLabel")
+        shadow.Name = "CharcoalEdgeShadow"
+        shadow.BackgroundTransparency = 1
+        shadow.Image = "rbxassetid://6014261993"
+        shadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
+        shadow.ImageTransparency = 0.35
+        shadow.ScaleType = Enum.ScaleType.Slice
+        shadow.SliceCenter = Rect.new(49, 49, 450, 450)
+        shadow.ZIndex = 2
+        shadow.Parent = ScreenGui
         local function updateEdges()
-            for _, entry in ipairs(layers) do
-                local shadow, spread = entry.Frame, entry.Spread
-                if shadow.Parent ~= MainFrame.Parent then
-                    shadow.Parent = MainFrame.Parent
-                end
-                shadow.Position = MainFrame.Position + UDim2.fromOffset(-spread, -spread + 3)
-                shadow.Size = MainFrame.Size + UDim2.fromOffset(spread * 2, spread * 2)
-                shadow.Visible = MainFrame.Visible
+            if shadow.Parent ~= MainFrame.Parent then
+                shadow.Parent = MainFrame.Parent
             end
+            shadow.Position = MainFrame.Position + UDim2.fromOffset(-42, -38)
+            shadow.Size = MainFrame.Size + UDim2.fromOffset(84, 84)
+            shadow.Visible = MainFrame.Visible
         end
-        for _, property in ipairs({
-            "Position",
-            "Size",
-            "Visible",
-            "Parent",
-        }) do
+        for _, property in ipairs({ "Size", "Visible", "Parent" }) do
             MainFrame:GetPropertyChangedSignal(property):Connect(updateEdges)
         end
         ScreenGui.Destroying:Connect(function()
-            for _, entry in ipairs(layers) do
-                entry.Frame:Destroy()
-            end
+            shadow:Destroy()
         end)
         updateEdges()
     end
@@ -5328,21 +5313,21 @@ function Nightfall:CreateWindow(options)
         local smokeSeed = Random.new():NextInteger(1, 2147483646)
         smoke:SetAttribute("Seed", smokeSeed)
         local rng = Random.new(smokeSeed)
-        for i = 1, 8 do
-            local horizontal = i <= 6
-            local x = horizontal and rng:NextNumber(80, 1120) or (i == 7 and -8 or 1190)
-            local y = horizontal and (i % 2 == 0 and -9 or 622) or rng:NextNumber(120, 510)
-            local radius = rng:NextNumber(65, 105)
+        for i = 1, 14 do
+            local horizontal = i <= 10
+            local x = horizontal and rng:NextNumber(40, 1160) or (i % 2 == 0 and -10 or 1210)
+            local y = horizontal and (i % 2 == 0 and -10 or 640) or rng:NextNumber(60, 570)
+            local radius = rng:NextNumber(75, 115)
             local puff = Instance.new("ImageLabel")
             puff.Name = "VioletSmokeWisp"
             puff.BackgroundTransparency = 1
             puff.Image = "rbxasset://textures/particles/smoke_main.dds"
-            puff.ImageColor3 = (i % 2 == 0) and Color3.fromRGB(68, 30, 115) or Color3.fromRGB(36, 18, 62)
-            puff.ImageTransparency = (i % 2 == 0) and 0.64 or 0.52
+            puff.ImageColor3 = (i % 2 == 0) and Color3.fromRGB(85, 36, 138) or Color3.fromRGB(28, 14, 52)
+            puff.ImageTransparency = (i % 2 == 0) and 0.72 or 0.56
             puff.Rotation = rng:NextNumber(-180, 180)
             puff.AnchorPoint = Vector2.new(0.5, 0.5)
             puff.Position = UDim2.fromOffset(x, y)
-            puff.Size = UDim2.fromOffset(radius * 2.1, radius * 1.6)
+            puff.Size = UDim2.fromOffset(radius * 2.2, radius * 1.7)
             puff.ZIndex = 1
             puff.Parent = smoke
         end
