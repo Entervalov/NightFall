@@ -1901,10 +1901,9 @@ function Nightfall:CreateWindow(options)
         { 17, 3, 21, 7, 17, 8 },
     }
     ICON_PATHS[ICONS.HPBar] = {
-        { 2, 8, 22, 8, 22, 16, 2, 16, 2, 8 },
-        { 5, 11, 14, 11, 14, 13, 5, 13, 5, 11 },
-        { 18, 10, 18, 14 },
-        { 16, 12, 20, 12 },
+        { 5, 3, 19, 3, 21, 5, 21, 19, 19, 21, 5, 21, 3, 19, 3, 5, 5, 3 },
+        { 12, 7.5, 12, 16.5 },
+        { 7.5, 12, 16.5, 12 },
     }
     ICON_PATHS[ICONS.Criminal] = {
         {
@@ -2769,6 +2768,115 @@ function Nightfall:CreateWindow(options)
     ContentArea.ZIndex = 6
     ContentArea.Parent = Body
 
+    -- Live Search bar across active tab
+    local SearchBar = Instance.new("Frame")
+    SearchBar.Name = "SearchBar"
+    SearchBar.Size = UDim2.new(1, -20, 0, 34)
+    SearchBar.Position = UDim2.fromOffset(8, 4)
+    SearchBar.BackgroundColor3 = THEME.BgPanel
+    SearchBar.ZIndex = 8
+    SearchBar.Parent = ContentArea
+    local sbCorner = Instance.new("UICorner")
+    sbCorner.CornerRadius = UDim.new(0, 8)
+    sbCorner.Parent = SearchBar
+    local sbStroke = Instance.new("UIStroke")
+    sbStroke.Color = THEME.Border
+    sbStroke.Transparency = 0.45
+    sbStroke.Parent = SearchBar
+
+    local SearchIcon = createVectorIcon(
+        SearchBar,
+        ICONS.Eye,
+        UDim2.fromOffset(16, 16),
+        THEME.TextMuted,
+        UDim2.fromOffset(10, 9)
+    )
+    SearchIcon.ZIndex = 9
+
+    local SearchInput = Instance.new("TextBox")
+    SearchInput.Name = "SearchInput"
+    SearchInput.Size = UDim2.new(1, -64, 1, 0)
+    SearchInput.Position = UDim2.fromOffset(34, 0)
+    SearchInput.BackgroundTransparency = 1
+    SearchInput.Font = Enum.Font.Code
+    SearchInput.TextSize = 14
+    SearchInput.TextColor3 = THEME.TextPrimary
+    SearchInput.PlaceholderText = "Search features..."
+    SearchInput.PlaceholderColor3 = THEME.TextMuted
+    SearchInput.Text = ""
+    SearchInput.ClearTextOnFocus = false
+    SearchInput.TextXAlignment = Enum.TextXAlignment.Left
+    SearchInput.ZIndex = 9
+    SearchInput.Parent = SearchBar
+
+    local SearchClear = Instance.new("TextButton")
+    SearchClear.Name = "SearchClear"
+    SearchClear.Size = UDim2.fromOffset(24, 24)
+    SearchClear.Position = UDim2.new(1, -30, 0.5, -12)
+    SearchClear.BackgroundTransparency = 1
+    SearchClear.Text = "×"
+    SearchClear.Font = Enum.Font.GothamBold
+    SearchClear.TextSize = 16
+    SearchClear.TextColor3 = THEME.TextMuted
+    SearchClear.Visible = false
+    SearchClear.ZIndex = 9
+    SearchClear.Parent = SearchBar
+
+    local function applySearchFilter(query)
+        local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+        SearchClear.Visible = (q ~= "")
+        if not activeTab or not activeTab.Page then return end
+        local function cardMatches(cardFrame)
+            if q == "" then return true end
+            for _, desc in ipairs(cardFrame:GetDescendants()) do
+                if desc:IsA("TextLabel") and desc.Text and desc.Text:lower():find(q, 1, true) then
+                    return true
+                end
+            end
+            return false
+        end
+        for _, child in ipairs(activeTab.Page:GetChildren()) do
+            if child:IsA("Frame") then
+                local body = child:FindFirstChild("SectionBody")
+                    or child:FindFirstChild("Content")
+                    or child:FindFirstChild("Body")
+                if body and body:IsA("Frame") then
+                    local anyVisible = false
+                    for _, item in ipairs(body:GetChildren()) do
+                        if item:IsA("Frame") and item.Name ~= "FunctionSettings" then
+                            local show = cardMatches(item)
+                            item.Visible = show
+                            if show then anyVisible = true end
+                        elseif item.Name == "FunctionSettings" and q ~= "" then
+                            item.Visible = false
+                        end
+                    end
+                    child.Visible = (q == "") or anyVisible or cardMatches(child)
+                else
+                    if child.Name ~= "FunctionSettings" then
+                        child.Visible = cardMatches(child)
+                    elseif q ~= "" then
+                        child.Visible = false
+                    end
+                end
+            end
+        end
+    end
+    SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
+        applySearchFilter(SearchInput.Text)
+    end)
+    SearchInput.Focused:Connect(function()
+        sbStroke.Color = THEME.BorderActive
+        sbStroke.Transparency = 0.2
+    end)
+    SearchInput.FocusLost:Connect(function()
+        sbStroke.Color = THEME.Border
+        sbStroke.Transparency = 0.45
+    end)
+    SearchClear.Activated:Connect(function()
+        SearchInput.Text = ""
+    end)
+
     local ConsoleFrame = Instance.new("Frame")
     ConsoleFrame.Name = "ConsoleFrame"
     ConsoleFrame.Size = UDim2.new(0, 390, 1, -36)
@@ -3015,7 +3123,8 @@ function Nightfall:CreateWindow(options)
 
         local page = Instance.new("ScrollingFrame")
         page.Name = name .. "Page"
-        page.Size = UDim2.new(1, 0, 1, 0)
+        page.Position = UDim2.fromOffset(0, 44)
+        page.Size = UDim2.new(1, 0, 1, -44)
         page.BackgroundTransparency = 1
         page.BorderSizePixel = 0
         page.ScrollBarThickness = 2
@@ -3114,6 +3223,9 @@ function Nightfall:CreateWindow(options)
             })
             page.Visible = true
             activeTab = tabData
+            if applySearchFilter then
+                applySearchFilter(SearchInput.Text)
+            end
             if pageTween then
                 pageTween:Cancel()
             end
