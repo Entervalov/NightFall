@@ -2887,12 +2887,14 @@ function Nightfall:CreateWindow(options)
                         scanContainer(child)
                     elseif not seen[child] then
                         local bestTitle, bestDesc = nil, ""
-                        for _, sub in ipairs(child:GetChildren()) do
-                            if sub:IsA("TextLabel") and sub.Text and sub.Text ~= "" then
+                        for _, sub in ipairs(child:GetDescendants()) do
+                            if sub:IsA("TextLabel") and sub.Text and sub.Text ~= "" and sub.Name ~= "FavoriteStar" then
                                 if sub.Name == "ControlDescription" then
                                     bestDesc = sub.Text
                                 elseif not bestTitle then
                                     bestTitle = sub.Text
+                                elseif bestDesc == "" and sub.Text ~= bestTitle then
+                                    bestDesc = sub.Text
                                 end
                             end
                         end
@@ -3258,7 +3260,7 @@ function Nightfall:CreateWindow(options)
 
     logConsole("INFO", "NightFall loaded successfully!", THEME.SuccessGreen)
     logConsole("INFO", "Game: Prison Life", THEME.SuccessGreen)
-    logConsole("INFO", "Version: 1.0.0", THEME.SuccessGreen)
+    logConsole("INFO", "Version: 1.1.0", THEME.SuccessGreen)
     logConsole("INFO", "Enjoy your stay. <3 }", THEME.SuccessGreen)
 
     local PromptRow = Instance.new("Frame")
@@ -3297,7 +3299,7 @@ function Nightfall:CreateWindow(options)
     ConsoleFooter.Size = UDim2.new(1, 0, 0, 16)
     ConsoleFooter.Position = UDim2.new(0, 0, 1, 22)
     ConsoleFooter.BackgroundTransparency = 1
-    ConsoleFooter.Text = "──────── NightFall // v1.0.0 ────────"
+    ConsoleFooter.Text = "──────── NightFall // v1.1.0 ────────"
     ConsoleFooter.Font = Enum.Font.Code
     ConsoleFooter.TextSize = 13
     ConsoleFooter.TextColor3 = THEME.TextDark
@@ -3541,7 +3543,7 @@ function Nightfall:CreateWindow(options)
     FootVer.Size = UDim2.new(1, 0, 0, 14)
     FootVer.Position = UDim2.new(0, 0, 0, 38)
     FootVer.BackgroundTransparency = 1
-    FootVer.Text = "v1.0.0"
+    FootVer.Text = "v1.1.0"
     FootVer.Font = Enum.Font.Code
     FootVer.TextSize = 10
     FootVer.TextColor3 = THEME.TextDark
@@ -4541,13 +4543,19 @@ function Nightfall:CreateWindow(options)
         end
         local resizing, resizeStart, originalScale, resizeOrigin, resizeTouch
         local resizePreview = Instance.new("Frame")
-        resizePreview.BackgroundTransparency = 1
+        resizePreview.BackgroundColor3 = THEME.PrimaryPurp
+        resizePreview.BackgroundTransparency = 0.93
         resizePreview.BorderSizePixel = 0
         resizePreview.Visible = false
         resizePreview.ZIndex = 60
         resizePreview.Parent = ScreenGui
+        local previewCorner = Instance.new("UICorner")
+        previewCorner.CornerRadius = UDim.new(0, 12)
+        previewCorner.Parent = resizePreview
         local previewStroke = Instance.new("UIStroke")
         previewStroke.Color = THEME.AccentPurp
+        previewStroke.Thickness = 1.5
+        previewStroke.Transparency = 0.2
         previewStroke.Parent = resizePreview
         local resizePointer
         grip.InputBegan:Connect(function(input)
@@ -4564,8 +4572,10 @@ function Nightfall:CreateWindow(options)
                 resizeStart, originalScale = input.Position, scale.Scale
                 resizePointer = input.Position
                 resizeOrigin = MainFrame.AbsolutePosition
-                resizePreview.Position = UDim2.fromOffset(resizeOrigin.X, resizeOrigin.Y)
+                local screenOrigin = ScreenGui.AbsolutePosition
+                resizePreview.Position = UDim2.fromOffset(resizeOrigin.X - screenOrigin.X, resizeOrigin.Y - screenOrigin.Y)
                 resizePreview.Size = UDim2.fromOffset(1200 * scale.Scale, 630 * scale.Scale)
+                previewCorner.CornerRadius = UDim.new(0, math.round(12 * scale.Scale))
                 resizePreview.Visible = true
                 resizeTouch = input
             end
@@ -4595,6 +4605,7 @@ function Nightfall:CreateWindow(options)
             end
             requestedScale = nextScale
             resizePreview.Size = UDim2.fromOffset(1200 * requestedScale, 630 * requestedScale)
+            previewCorner.CornerRadius = UDim.new(0, math.round(12 * requestedScale))
         end)
         connect(UserInputService.InputEnded, function(input)
             if input == resizeTouch or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -4923,7 +4934,7 @@ function Nightfall:CreateWindow(options)
         ConsoleScroll.Size = UDim2.new(1, -24, 1, -72)
         PromptPrefix.TextSize = 16
         PromptInput.TextSize = 16
-        ConsoleFooter.Text = "NightFall // v1.0.0"
+        ConsoleFooter.Text = "NightFall // v1.1.0"
         ConsoleFooter.TextColor3 = THEME.TextMuted
         solid(ConsoleFrame, 12, 443, 96, 1, THEME.PrimaryPurp, 7)
         solid(ConsoleFrame, 282, 443, 96, 1, THEME.PrimaryPurp, 7)
@@ -5746,19 +5757,22 @@ function Nightfall:CreateWindow(options)
             end
             dragging = false
             isWindowAnimating = true
-            local hiddenPosition = restingCanvasPos + UDim2.fromOffset(0, 24)
+            local hiddenPosition = restingCanvasPos + UDim2.fromOffset(0, 22)
             if shouldOpen and not MainFrame.Visible then
                 windowCanvas.Position = hiddenPosition
                 OuterBloom.ImageTransparency = 1
                 MainFrame.Visible = true
                 OuterBloom.Visible = true
             end
-            setDecorVisible(false)
+            -- Keep smoke & shadow attached during the entire slide so they never pop out early
+            if shouldOpen then
+                setDecorVisible(true)
+            end
 
             local info = TweenInfo.new(
-                shouldOpen and 0.24 or 0.18,
-                Enum.EasingStyle.Cubic,
-                shouldOpen and Enum.EasingDirection.Out or Enum.EasingDirection.InOut
+                shouldOpen and 0.25 or 0.20,
+                Enum.EasingStyle.Quart,
+                shouldOpen and Enum.EasingDirection.Out or Enum.EasingDirection.In
             )
             local tween = TweenService:Create(windowCanvas, info, {
                 Position = shouldOpen and restingCanvasPos or hiddenPosition,
@@ -5767,6 +5781,32 @@ function Nightfall:CreateWindow(options)
             bloomTween = TweenService:Create(OuterBloom, info, {
                 ImageTransparency = shouldOpen and 0.68 or 1,
             })
+            -- Smoothly fade smoke wisps together with the window
+            for _, child in ipairs(windowCanvas:GetChildren()) do
+                if child:IsA("GuiObject") and (child.Name == "OuterSmoke" or child.Name:match("^CharcoalEdge")) then
+                    for _, d in ipairs(child:GetDescendants()) do
+                        if d:IsA("ImageLabel") then
+                            local baseT = d:GetAttribute("BaseImgT")
+                            if baseT == nil then
+                                baseT = d.ImageTransparency
+                                d:SetAttribute("BaseImgT", baseT)
+                            end
+                            TweenService:Create(d, info, {
+                                ImageTransparency = shouldOpen and baseT or 1,
+                            }):Play()
+                        elseif d:IsA("Frame") and d.BackgroundTransparency < 1 then
+                            local baseB = d:GetAttribute("BaseBgT")
+                            if baseB == nil then
+                                baseB = d.BackgroundTransparency
+                                d:SetAttribute("BaseBgT", baseB)
+                            end
+                            TweenService:Create(d, info, {
+                                BackgroundTransparency = shouldOpen and baseB or 1,
+                            }):Play()
+                        end
+                    end
+                end
+            end
             tween.Completed:Once(function(state)
                 if state ~= Enum.PlaybackState.Completed or windowTween ~= tween or not ScreenGui.Parent then
                     return
@@ -5776,7 +5816,9 @@ function Nightfall:CreateWindow(options)
                 MainFrame.Visible = shouldOpen
                 OuterBloom.Visible = shouldOpen
                 windowCanvas.Position = restingCanvasPos
-                setDecorVisible(shouldOpen)
+                if not shouldOpen then
+                    setDecorVisible(false)
+                end
                 if onFinished then
                     onFinished()
                 end
@@ -6368,6 +6410,13 @@ function Nightfall:CreateWindow(options)
                 arrow.ImageColor3 = indent.Visible and THEME.AccentPurp or THEME.TextMuted
             end)
             owner.Settings = indent
+            -- Nudge FavoriteStar left when the sub-settings arrow appears
+            if owner.Frame then
+                local star = owner.Frame:FindFirstChild("FavoriteStar")
+                if star then
+                    star.Position = UDim2.new(1, -96, 0.5, 0)
+                end
+            end
             return indent
         end
         local sectionCount = 0
@@ -6567,7 +6616,7 @@ function Nightfall:CreateWindow(options)
             local starBtn = Instance.new("TextButton")
             starBtn.Name = "FavoriteStar"
             starBtn.AnchorPoint = Vector2.new(1, 0.5)
-            starBtn.Position = UDim2.new(1, -96, 0.5, 0)
+            starBtn.Position = UDim2.new(1, -68, 0.5, 0)
             starBtn.Size = UDim2.fromOffset(26, 26)
             starBtn.BackgroundTransparency = 1
             starBtn.AutoButtonColor = false
