@@ -2822,6 +2822,7 @@ function Nightfall:CreateWindow(options)
     SearchClear.ZIndex = 9
     SearchClear.Parent = SearchBar
 
+    local activeTab = nil
     local function applySearchFilter(query)
         local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
         SearchClear.Visible = (q ~= "")
@@ -3047,7 +3048,6 @@ function Nightfall:CreateWindow(options)
     ConsoleFooter.Parent = ConsoleFrame
 
     local tabs = {}
-    local activeTab = nil
     local tabOrder = 0
     local pageTween
     local pageFade
