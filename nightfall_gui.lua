@@ -148,6 +148,7 @@ function Nightfall:CreateWindow(options)
         HPBar = "local:hp-bar",
         Search = "local:search",
         Star = "local:star",
+        DistanceTag = "local:distance-tag",
     }
 
     local ICON_PATHS = {
@@ -1869,10 +1870,11 @@ function Nightfall:CreateWindow(options)
         arc(13, 12, 7, -50, 50),
     }
     ICON_PATHS[ICONS.TeleportFX] = {
-        arc(12, 12, 9, 0, 360),
-        arc(12, 12, 5, 30, 330),
-        { 12, 7, 12, 17 },
-        { 7, 12, 17, 12 },
+        arc(12, 12, 9.2, -35, 130),
+        arc(12, 12, 9.2, 145, 310),
+        arc(12, 12, 5.2, 10, 170),
+        arc(12, 12, 5.2, 190, 350),
+        { 13, 6.5, 9.5, 12.5, 12.5, 12.5, 11, 17.5, 14.5, 11.5, 11.5, 11.5, 13, 6.5 },
     }
     ICON_PATHS[ICONS.ReturnPos] = {
         { 8, 5, 3, 10, 8, 15 },
@@ -1903,9 +1905,17 @@ function Nightfall:CreateWindow(options)
         { 17, 3, 21, 7, 17, 8 },
     }
     ICON_PATHS[ICONS.HPBar] = {
-        { 5, 3, 19, 3, 21, 5, 21, 19, 19, 21, 5, 21, 3, 19, 3, 5, 5, 3 },
-        { 12, 7.5, 12, 16.5 },
-        { 7.5, 12, 16.5, 12 },
+        -- Heart silhouette with clean ECG heartbeat line
+        { 12, 20.5, 5.2, 14.5, 2.8, 11.2, 2.8, 8.2, 4.6, 5.6, 7.6, 4.8, 10.4, 5.8, 12, 7.8, 13.6, 5.8, 16.4, 4.8, 19.4, 5.6, 21.2, 8.2, 21.2, 11.2, 18.8, 14.5, 12, 20.5 },
+        { 6.2, 12, 9.2, 12, 10.5, 9.2, 12.2, 14.8, 13.8, 11, 15.2, 12, 17.8, 12 },
+    }
+    ICON_PATHS[ICONS.DistanceTag] = {
+        -- Two vertical markers with a double-headed distance arrow between them
+        { 3, 6, 3, 18 },
+        { 21, 6, 21, 18 },
+        { 6, 12, 18, 12 },
+        { 9, 9, 6, 12, 9, 15 },
+        { 15, 9, 18, 12, 15, 15 },
     }
     ICON_PATHS[ICONS.Search] = {
         arc(10.5, 10.5, 6.5, 0, 360),
@@ -5957,6 +5967,7 @@ function Nightfall:CreateWindow(options)
         ["join-leave"] = ICONS.JoinLeave,
         rejoin = ICONS.Rejoin,
         ["hp-bar"] = ICONS.HPBar,
+        ["distance-tag"] = ICONS.DistanceTag,
         star = ICONS.Star,
         favorites = ICONS.Star,
     }
@@ -6006,7 +6017,7 @@ function Nightfall:CreateWindow(options)
         antiafk = ICONS.AntiAfk,
         ["2dradar"] = ICONS.Radar,
         radarteamcolors = ICONS.Palette,
-        showdistancetags = ICONS.Radar,
+        showdistancetags = ICONS.DistanceTag,
         watermark = ICONS.Watermark,
         showteamcounts = ICONS.Watermark,
         sessionstatscard = ICONS.SessionStats,
@@ -7777,6 +7788,1132 @@ function Nightfall:Notify(config)
     if self.Window then
         return self.Window:Notify(config)
     end
+end
+
+function Nightfall:CreateHUD(opts)
+    opts = opts or {}
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local TweenService = game:GetService("TweenService")
+    local Teams = game:GetService("Teams")
+    local Workspace = game:GetService("Workspace")
+    local LocalPlayer = Players.LocalPlayer
+    local Settings = opts.Settings or {}
+    local SessionStats = opts.SessionStats or { StartTime = os.clock(), Kills = 0, Deaths = 0, Hits = 0 }
+    local getCharacter = opts.GetCharacter or function()
+        local ch = LocalPlayer.Character
+        if not ch then return nil, nil, nil end
+        return ch, ch:FindFirstChildOfClass("Humanoid"), ch:FindFirstChild("HumanoidRootPart")
+    end
+    local getSafeGuiParent = opts.GetSafeGuiParent or function()
+        if typeof(gethui) == "function" then
+            local ok, h = pcall(gethui)
+            if ok and h then return h end
+        end
+        local core = game:GetService("CoreGui")
+        if pcall(function() local f = Instance.new("Folder"); f.Parent = core; f:Destroy() end) then return core end
+        return LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:FindFirstChild("PlayerGui")
+    end
+    local teleportToLocation = opts.TeleportToLocation or function() end
+    local trackConn = opts.TrackConn or function(c) return c end
+    local mk = opts.Mk or function(cls, props, parent)
+        local inst = Instance.new(cls)
+        if props then for k, v in pairs(props) do inst[k] = v end end
+        if parent then inst.Parent = parent end
+        return inst
+    end
+    local NF = {
+        BgMain      = Color3.fromRGB(7, 6, 11),
+        BgSecondary = Color3.fromRGB(13, 10, 20),
+        BgPanel     = Color3.fromRGB(16, 12, 25),
+        BgInner     = Color3.fromRGB(11, 8, 17),
+        Border      = Color3.fromRGB(48, 32, 68),
+        BorderAct   = Color3.fromRGB(139, 66, 232),
+        PrimaryPurp = Color3.fromRGB(117, 60, 186),
+        AccentPurp  = Color3.fromRGB(151, 98, 207),
+        AccentGlow  = Color3.fromRGB(150, 60, 255),
+        TextPrimary = Color3.fromRGB(211, 199, 229),
+        TextSec     = Color3.fromRGB(171, 157, 189),
+        TextMuted   = Color3.fromRGB(130, 116, 147),
+        Green       = Color3.fromRGB(54, 216, 137),
+        Red         = Color3.fromRGB(244, 63, 94),
+        Yellow      = Color3.fromRGB(251, 191, 36),
+    }
+
+    local guiParent = getSafeGuiParent()
+    local existing = guiParent and guiParent:FindFirstChild("NightFall_ExtrasHUD")
+    if existing then pcall(function() existing:Destroy() end) end
+
+    local screenGui = mk("ScreenGui", {
+        Name = "NightFall_ExtrasHUD",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = 15,
+    }, guiParent)
+
+    local function makeDraggable(frame, handle)
+        handle = handle or frame
+        local dragging, dragStart, startPos = false, nil, nil
+        trackConn(handle.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = frame.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                end)
+            end
+        end))
+        trackConn(UserInputService.InputChanged:Connect(function(input)
+            if not dragging then return end
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                local delta = input.Position - dragStart
+                frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end))
+    end
+
+    local function addAccentTop(parent)
+        local bar = mk("Frame", {
+            Size = UDim2.new(1, 0, 0, 2),
+            Position = UDim2.fromOffset(0, 0),
+            BackgroundColor3 = NF.AccentGlow,
+            BorderSizePixel = 0,
+            ZIndex = 4,
+        }, parent)
+        mk("UICorner", { CornerRadius = UDim.new(0, 2) }, bar)
+        mk("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, NF.PrimaryPurp),
+                ColorSequenceKeypoint.new(0.5, NF.AccentPurp),
+                ColorSequenceKeypoint.new(1, NF.PrimaryPurp),
+            }),
+        }, bar)
+        return bar
+    end
+
+    -- 1. WATERMARK (fixed top-right, non-draggable)
+    local wmFrame = mk("Frame", {
+        Name = "Watermark",
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -16, 0, 14),
+        Size = UDim2.fromOffset(250, 48),
+        BackgroundColor3 = NF.BgMain,
+        BackgroundTransparency = 0.08,
+        ClipsDescendants = true,
+        BorderSizePixel = 0,
+        Visible = Settings.Watermark == true,
+    }, screenGui)
+    mk("UICorner", { CornerRadius = UDim.new(0, 8) }, wmFrame)
+    mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.2 }, wmFrame)
+    addAccentTop(wmFrame)
+
+    local wmContent = mk("Frame", {
+        Name = "Content",
+        Position = UDim2.fromOffset(0, 2),
+        Size = UDim2.fromOffset(0, 0),
+        AutomaticSize = Enum.AutomaticSize.XY,
+        BackgroundTransparency = 1,
+    }, wmFrame)
+    mk("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, wmContent)
+    mk("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }, wmContent)
+
+    local wmTop = mk("Frame", {
+        LayoutOrder = 1,
+        Size = UDim2.fromOffset(0, 18),
+        AutomaticSize = Enum.AutomaticSize.X,
+        BackgroundTransparency = 1,
+    }, wmContent)
+    mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, wmTop)
+
+    local wmBrand = mk("TextLabel", {
+        LayoutOrder = 1,
+        AutomaticSize = Enum.AutomaticSize.XY,
+        BackgroundTransparency = 1,
+        Text = "NIGHTFALL",
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextColor3 = NF.AccentPurp,
+    }, wmTop)
+
+    local function wmSep(order)
+        return mk("Frame", {
+            LayoutOrder = order,
+            Size = UDim2.fromOffset(1, 11),
+            BackgroundColor3 = NF.Border,
+            BorderSizePixel = 0,
+        }, wmTop)
+    end
+
+    wmSep(2)
+    local wmFps = mk("TextLabel", { LayoutOrder = 3, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Text = "0 FPS", Font = Enum.Font.Code, TextSize = 11, TextColor3 = NF.TextPrimary }, wmTop)
+    wmSep(4)
+    local wmPing = mk("TextLabel", { LayoutOrder = 5, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Text = "0 ms", Font = Enum.Font.Code, TextSize = 11, TextColor3 = NF.TextSec }, wmTop)
+    wmSep(6)
+    local wmPlayers = mk("TextLabel", { LayoutOrder = 7, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Text = "0/0", Font = Enum.Font.Code, TextSize = 11, TextColor3 = NF.TextPrimary }, wmTop)
+
+    local wmTeams = mk("Frame", {
+        LayoutOrder = 2,
+        Size = UDim2.fromOffset(0, 15),
+        AutomaticSize = Enum.AutomaticSize.X,
+        BackgroundTransparency = 1,
+        Visible = Settings.WatermarkShowTeams ~= false,
+    }, wmContent)
+    mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, wmTeams)
+
+    local teamBadges = {}
+    local function getOrCreateTeamBadge(teamName, color)
+        local badge = teamBadges[teamName]
+        if badge and badge.Root and badge.Root.Parent then
+            badge.Dot.BackgroundColor3 = color
+            return badge
+        end
+        local root = mk("Frame", {
+            AutomaticSize = Enum.AutomaticSize.XY,
+            Size = UDim2.fromOffset(0, 14),
+            BackgroundTransparency = 1,
+        }, wmTeams)
+        mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 4) }, root)
+        local dot = mk("Frame", {
+            Size = UDim2.fromOffset(7, 7),
+            BackgroundColor3 = color,
+            BorderSizePixel = 0,
+        }, root)
+        mk("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+        local lbl = mk("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.XY,
+            BackgroundTransparency = 1,
+            Text = teamName .. ": 0",
+            Font = Enum.Font.GothamMedium,
+            TextSize = 11,
+            TextColor3 = NF.TextSec,
+        }, root)
+        badge = { Root = root, Dot = dot, Label = lbl }
+        teamBadges[teamName] = badge
+        return badge
+    end
+
+    -- 2. SESSION STATS CARD
+    local statsFrame = mk("Frame", {
+        Name = "SessionStats",
+        Position = UDim2.fromOffset(16, 62),
+        Size = UDim2.fromOffset(230, 68),
+        BackgroundColor3 = NF.BgMain,
+        BackgroundTransparency = 0.08,
+        ClipsDescendants = true,
+        BorderSizePixel = 0,
+        Visible = Settings.SessionStatsHUD == true,
+    }, screenGui)
+    mk("UICorner", { CornerRadius = UDim.new(0, 8) }, statsFrame)
+    mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.2 }, statsFrame)
+    addAccentTop(statsFrame)
+
+    local statsHeader = mk("Frame", {
+        Position = UDim2.fromOffset(0, 2),
+        Size = UDim2.new(1, 0, 0, 20),
+        BackgroundColor3 = NF.BgSecondary,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = 0,
+    }, statsFrame)
+    mk("TextLabel", {
+        Position = UDim2.fromOffset(10, 0),
+        Size = UDim2.new(0.6, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "SESSION STATS",
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextColor3 = NF.AccentPurp,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, statsHeader)
+    local statsTime = mk("TextLabel", {
+        Position = UDim2.new(0.55, 0, 0, 0),
+        Size = UDim2.new(0.45, -10, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "00:00",
+        Font = Enum.Font.Code,
+        TextSize = 10,
+        TextColor3 = NF.TextMuted,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, statsHeader)
+
+    local statsGrid = mk("Frame", {
+        Position = UDim2.fromOffset(8, 25),
+        Size = UDim2.new(1, -16, 0, 36),
+        BackgroundTransparency = 1,
+    }, statsFrame)
+    mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 6) }, statsGrid)
+
+    local function makeStatTile(labelText, valColor)
+        local tile = mk("Frame", {
+            Size = UDim2.new(0.25, -5, 1, 0),
+            BackgroundColor3 = NF.BgInner,
+            BackgroundTransparency = 0.25,
+            BorderSizePixel = 0,
+        }, statsGrid)
+        mk("UICorner", { CornerRadius = UDim.new(0, 5) }, tile)
+        mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.55 }, tile)
+        local val = mk("TextLabel", {
+            Position = UDim2.fromOffset(0, 3),
+            Size = UDim2.new(1, 0, 0, 17),
+            BackgroundTransparency = 1,
+            Text = "0",
+            Font = Enum.Font.GothamBold,
+            TextSize = 13,
+            TextColor3 = valColor,
+        }, tile)
+        mk("TextLabel", {
+            Position = UDim2.fromOffset(0, 20),
+            Size = UDim2.new(1, 0, 0, 12),
+            BackgroundTransparency = 1,
+            Text = labelText,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 9,
+            TextColor3 = NF.TextMuted,
+        }, tile)
+        return val
+    end
+    local statKills = makeStatTile("KILLS", NF.Green)
+    local statDeaths = makeStatTile("DEATHS", NF.Red)
+    local statKD = makeStatTile("K/D", NF.AccentPurp)
+    local statHits = makeStatTile("HITS", NF.TextPrimary)
+    makeDraggable(statsFrame, statsHeader)
+
+    -- 3. 2D RADAR
+    local initRadarSize = math.clamp(tonumber(Settings.RadarSize) or 176, 120, 260)
+    local radarFrame = mk("Frame", {
+        Name = "Radar2D",
+        Position = UDim2.new(1, -(initRadarSize + 16), 0, 88),
+        Size = UDim2.fromOffset(initRadarSize, initRadarSize + 26),
+        BackgroundColor3 = NF.BgMain,
+        BackgroundTransparency = 0.08,
+        ClipsDescendants = true,
+        BorderSizePixel = 0,
+        Visible = Settings.Radar2D == true,
+    }, screenGui)
+    mk("UICorner", { CornerRadius = UDim.new(0, 10) }, radarFrame)
+    mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.15 }, radarFrame)
+    addAccentTop(radarFrame)
+
+    local radarHeader = mk("Frame", {
+        Position = UDim2.fromOffset(0, 2),
+        Size = UDim2.new(1, 0, 0, 22),
+        BackgroundColor3 = NF.BgSecondary,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = 0,
+    }, radarFrame)
+    mk("TextLabel", {
+        Position = UDim2.fromOffset(10, 0),
+        Size = UDim2.new(0.45, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "RADAR",
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextColor3 = NF.AccentPurp,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, radarHeader)
+    local radarClosestLbl = mk("TextLabel", {
+        Position = UDim2.new(0.32, 0, 0, 0),
+        Size = UDim2.new(0.36, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+        Font = Enum.Font.Code,
+        TextSize = 10,
+        TextColor3 = NF.TextSec,
+        TextXAlignment = Enum.TextXAlignment.Center,
+    }, radarHeader)
+    local radarRangeLbl = mk("TextLabel", {
+        Position = UDim2.new(0.65, 0, 0, 0),
+        Size = UDim2.new(0.35, -10, 1, 0),
+        BackgroundTransparency = 1,
+        Text = tostring(math.floor(tonumber(Settings.RadarRange) or 220)) .. "m",
+        Font = Enum.Font.Code,
+        TextSize = 10,
+        TextColor3 = NF.TextMuted,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, radarHeader)
+
+    local radarCanvas = mk("Frame", {
+        Position = UDim2.fromOffset(8, 29),
+        Size = UDim2.new(1, -16, 1, -37),
+        BackgroundColor3 = NF.BgInner,
+        BackgroundTransparency = 0.1,
+        ClipsDescendants = true,
+        BorderSizePixel = 0,
+    }, radarFrame)
+    mk("UICorner", { CornerRadius = UDim.new(1, 0) }, radarCanvas)
+    mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.3 }, radarCanvas)
+
+    -- Concentric rings + subtle crosshairs
+    for _, frac in ipairs({ 0.33, 0.66, 0.99 }) do
+        local ring = mk("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromScale(frac, frac),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+        }, radarCanvas)
+        mk("UICorner", { CornerRadius = UDim.new(1, 0) }, ring)
+        mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.55 }, ring)
+    end
+    mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = NF.Border, BackgroundTransparency = 0.62, BorderSizePixel = 0 }, radarCanvas)
+    mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = NF.Border, BackgroundTransparency = 0.62, BorderSizePixel = 0 }, radarCanvas)
+
+    -- Proper V-shaped FOV cone pivoted from exact center dot (no X crossing!)
+    local function makeFovRay(angleDeg)
+        local pivot = mk("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromScale(1, 1),
+            Rotation = angleDeg,
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+        }, radarCanvas)
+        mk("Frame", {
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.new(0, 1, 0.49, 0),
+            BackgroundColor3 = NF.AccentPurp,
+            BackgroundTransparency = 0.55,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+        }, pivot)
+    end
+    makeFovRay(-35)
+    makeFovRay(35)
+
+    -- Local player center marker (crisp dot + subtle directional tip upward)
+    local selfArrow = mk("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, -6),
+        Size = UDim2.fromOffset(4, 4),
+        Rotation = 45,
+        BackgroundColor3 = NF.AccentGlow,
+        BorderSizePixel = 0,
+        ZIndex = 5,
+    }, radarCanvas)
+    local selfDot = mk("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(7, 7),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BorderSizePixel = 0,
+        ZIndex = 6,
+    }, radarCanvas)
+    mk("UICorner", { CornerRadius = UDim.new(1, 0) }, selfDot)
+    mk("UIStroke", { Color = NF.AccentGlow, Thickness = 1.5 }, selfDot)
+
+    local radarDots = {}
+    local function getRadarDot(player)
+        local entry = radarDots[player]
+        if entry and entry.Dot and entry.Dot.Parent then return entry end
+        local dot = mk("TextButton", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Size = UDim2.fromOffset(10, 10),
+            BackgroundColor3 = NF.AccentPurp,
+            BorderSizePixel = 0,
+            AutoButtonColor = false,
+            Text = "",
+            Visible = false,
+            ZIndex = 4,
+        }, radarCanvas)
+        mk("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+        local stroke = mk("UIStroke", { Color = Color3.fromRGB(0, 0, 0), Thickness = 1, Transparency = 0.25 }, dot)
+        -- Facing direction indicator (rotates around dot center to show where the player looks)
+        local lookPivot = mk("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(22, 22),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ZIndex = 3,
+        }, dot)
+        local lookTick = mk("Frame", {
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(2, 9),
+            BackgroundColor3 = Color3.new(1, 1, 1),
+            BackgroundTransparency = 0.15,
+            BorderSizePixel = 0,
+            ZIndex = 3,
+        }, lookPivot)
+        mk("UICorner", { CornerRadius = UDim.new(1, 0) }, lookTick)
+        local nameLbl = mk("TextLabel", {
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 1, 1),
+            Size = UDim2.fromOffset(80, 12),
+            BackgroundTransparency = 1,
+            Text = player.Name,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 9,
+            TextColor3 = NF.TextPrimary,
+            TextStrokeTransparency = 0.4,
+            Visible = false,
+            ZIndex = 5,
+        }, dot)
+        dot.Activated:Connect(function()
+            if not player or not player.Parent or not player.Character then return end
+            local targetRoot = player.Character:FindFirstChild("HumanoidRootPart")
+            if targetRoot then
+                teleportToLocation(targetRoot.CFrame * CFrame.new(0, 0, 3.5), player.DisplayName or player.Name)
+            end
+        end)
+        entry = { Dot = dot, Stroke = stroke, LookPivot = lookPivot, LookTick = lookTick, NameLbl = nameLbl }
+        radarDots[player] = entry
+        return entry
+    end
+    makeDraggable(radarFrame, radarHeader)
+
+    trackConn(Players.PlayerRemoving:Connect(function(p)
+        local entry = radarDots[p]
+        if entry and entry.Dot then pcall(function() entry.Dot:Destroy() end) end
+        radarDots[p] = nil
+    end))
+
+    local StatsService = game:GetService("Stats")
+    local fpsFrames, fpsClock, currentFps = 0, os.clock(), 0
+    local lastSlowUpdate = 0
+    local lastRadarUpdate = 0
+    local lastHpInt, lastMaxHpInt, lastHpPx = -1, -1, -1
+
+    -- 5. HOTBAR HP BAR (above weapon hotbar)
+    local hpFrame = mk("Frame", {
+        Name = "HotbarHPBar",
+        AnchorPoint = Vector2.new(0.5, 1),
+        Position = UDim2.new(0.5, 0, 1, -82),
+        Size = UDim2.fromOffset(230, 18),
+        BackgroundColor3 = NF.BgMain,
+        BackgroundTransparency = 0.08,
+        ClipsDescendants = true,
+        BorderSizePixel = 0,
+        Visible = Settings.HotbarHPBar ~= false,
+    }, screenGui)
+    mk("UICorner", { CornerRadius = UDim.new(0, 6) }, hpFrame)
+    mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.25 }, hpFrame)
+
+    local hpFill = mk("Frame", {
+        Position = UDim2.fromOffset(2, 2),
+        Size = UDim2.new(1, -4, 1, -4),
+        BackgroundColor3 = NF.Green,
+        BackgroundTransparency = 0.15,
+        BorderSizePixel = 0,
+    }, hpFrame)
+    mk("UICorner", { CornerRadius = UDim.new(0, 4) }, hpFill)
+
+    local hpText = mk("TextLabel", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = "100 / 100",
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextColor3 = Color3.new(1, 1, 1),
+        TextStrokeTransparency = 0.45,
+        ZIndex = 3,
+    }, hpFrame)
+
+    local displayedHpFrac = 1
+
+    -- 6. CUSTOM NIGHTFALL PLAYER LIST (replaces default Roblox PlayerList, toggle with Tab)
+    local StarterGui = game:GetService("StarterGui")
+    local avatarCache = {}
+    local plVisibleByTab = true
+    local lastDefaultPlState = nil
+    local function setDefaultPlayerList(enabled)
+        if lastDefaultPlState == enabled then return end
+        lastDefaultPlState = enabled
+        pcall(function()
+            StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, enabled)
+        end)
+    end
+
+    local plFrame = mk("Frame", {
+        Name = "CustomPlayerList",
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -16, 0, 74),
+        Size = UDim2.fromOffset(232, 340),
+        BackgroundColor3 = NF.BgMain,
+        BackgroundTransparency = 0.08,
+        ClipsDescendants = true,
+        BorderSizePixel = 0,
+        Visible = Settings.CustomPlayerList == true,
+    }, screenGui)
+    mk("UICorner", { CornerRadius = UDim.new(0, 8) }, plFrame)
+    mk("UIStroke", { Color = NF.Border, Thickness = 1, Transparency = 0.2 }, plFrame)
+    addAccentTop(plFrame)
+
+    local plHeader = mk("Frame", {
+        Position = UDim2.fromOffset(0, 2),
+        Size = UDim2.new(1, 0, 0, 24),
+        BackgroundColor3 = NF.BgSecondary,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = 0,
+    }, plFrame)
+    mk("TextLabel", {
+        Position = UDim2.fromOffset(10, 0),
+        Size = UDim2.new(0.5, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "PLAYERS",
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextColor3 = NF.AccentPurp,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, plHeader)
+    local plCountLbl = mk("TextLabel", {
+        Position = UDim2.new(0.45, 0, 0, 0),
+        Size = UDim2.new(0.42, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "0/0",
+        Font = Enum.Font.Code,
+        TextSize = 10,
+        TextColor3 = NF.TextMuted,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, plHeader)
+    local plCloseBtn = mk("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -6, 0.5, 0),
+        Size = UDim2.fromOffset(18, 18),
+        BackgroundTransparency = 1,
+        Text = "Г—",
+        Font = Enum.Font.GothamBold,
+        TextSize = 14,
+        TextColor3 = NF.TextMuted,
+    }, plHeader)
+    plCloseBtn.Activated:Connect(function()
+        plVisibleByTab = false
+        plFrame.Visible = false
+    end)
+
+    local plScroll = mk("ScrollingFrame", {
+        Position = UDim2.fromOffset(0, 28),
+        Size = UDim2.new(1, 0, 1, -32),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 2,
+        ScrollBarImageColor3 = NF.Border,
+        ScrollBarImageTransparency = 0.35,
+        CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    }, plFrame)
+    mk("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 6) }, plScroll)
+    mk("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, plScroll)
+
+    trackConn(UserInputService.InputBegan:Connect(function(input, gpe)
+        if gpe or UserInputService:GetFocusedTextBox() then return end
+        if input.KeyCode == Enum.KeyCode.Tab and Settings.CustomPlayerList == true then
+            plVisibleByTab = not plVisibleByTab
+            plFrame.Visible = plVisibleByTab
+        end
+    end))
+
+    local function rebuildPlayerList()
+        if not plFrame or not plFrame.Parent or not plFrame.Visible then return end
+        for _, ch in ipairs(plScroll:GetChildren()) do
+            if ch:IsA("GuiObject") then ch:Destroy() end
+        end
+        local allPlayers = Players:GetPlayers()
+        plCountLbl.Text = tostring(#allPlayers) .. "/" .. tostring(Players.MaxPlayers)
+        local _, _, myRoot = getCharacter()
+        local myPos = myRoot and myRoot.Position or nil
+
+        -- Group players by team
+        local teamBuckets = {}
+        local teamColors = {}
+        local teamOrder = {}
+        for _, t in ipairs(Teams:GetTeams()) do
+            teamBuckets[t.Name] = {}
+            teamColors[t.Name] = (t.TeamColor and t.TeamColor.Color) or NF.AccentPurp
+            table.insert(teamOrder, t.Name)
+        end
+        for _, p in ipairs(allPlayers) do
+            local tName = (p.Team and p.Team.Name) or "Neutral"
+            if not teamBuckets[tName] then
+                teamBuckets[tName] = {}
+                teamColors[tName] = (p.Team and p.Team.TeamColor and p.Team.TeamColor.Color) or NF.TextMuted
+                table.insert(teamOrder, tName)
+            end
+            table.insert(teamBuckets[tName], p)
+        end
+
+        local order = 0
+        for _, tName in ipairs(teamOrder) do
+            local list = teamBuckets[tName]
+            if list and #list > 0 then
+                table.sort(list, function(a, b)
+                    return (a.DisplayName or a.Name):lower() < (b.DisplayName or b.Name):lower()
+                end)
+                order = order + 1
+                local tCol = teamColors[tName] or NF.AccentPurp
+                local hdr = mk("Frame", {
+                    LayoutOrder = order,
+                    Size = UDim2.new(1, 0, 0, 20),
+                    BackgroundColor3 = tCol,
+                    BackgroundTransparency = 0.78,
+                    BorderSizePixel = 0,
+                }, plScroll)
+                mk("UICorner", { CornerRadius = UDim.new(0, 4) }, hdr)
+                mk("Frame", {
+                    Size = UDim2.new(0, 3, 1, 0),
+                    BackgroundColor3 = tCol,
+                    BorderSizePixel = 0,
+                }, hdr)
+                mk("TextLabel", {
+                    Position = UDim2.fromOffset(8, 0),
+                    Size = UDim2.new(1, -36, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = tName,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 10,
+                    TextColor3 = tCol:Lerp(Color3.new(1, 1, 1), 0.35),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, hdr)
+                mk("TextLabel", {
+                    AnchorPoint = Vector2.new(1, 0),
+                    Position = UDim2.new(1, -7, 0, 0),
+                    Size = UDim2.fromOffset(24, 20),
+                    BackgroundTransparency = 1,
+                    Text = tostring(#list),
+                    Font = Enum.Font.Code,
+                    TextSize = 10,
+                    TextColor3 = NF.TextPrimary,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                }, hdr)
+
+                for _, p in ipairs(list) do
+                    order = order + 1
+                    local isSelf = (p == LocalPlayer)
+                    local row = mk("TextButton", {
+                        LayoutOrder = order,
+                        Size = UDim2.new(1, 0, 0, 25),
+                        BackgroundColor3 = isSelf and NF.PrimaryPurp or NF.BgInner,
+                        BackgroundTransparency = isSelf and 0.72 or 0.35,
+                        AutoButtonColor = false,
+                        Text = "",
+                        BorderSizePixel = 0,
+                    }, plScroll)
+                    mk("UICorner", { CornerRadius = UDim.new(0, 4) }, row)
+                    if isSelf then
+                        mk("UIStroke", { Color = NF.BorderAct, Thickness = 1, Transparency = 0.45 }, row)
+                    end
+
+                    local av = mk("ImageLabel", {
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Position = UDim2.new(0, 5, 0.5, 0),
+                        Size = UDim2.fromOffset(17, 17),
+                        BackgroundColor3 = NF.BgSecondary,
+                        BorderSizePixel = 0,
+                        Image = avatarCache[p.UserId] or "",
+                    }, row)
+                    mk("UICorner", { CornerRadius = UDim.new(1, 0) }, av)
+                    if not avatarCache[p.UserId] and p.UserId and p.UserId > 0 then
+                        task.spawn(function()
+                            local ok, img = pcall(function()
+                                return Players:GetUserThumbnailAsync(p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
+                            end)
+                            if ok and img then
+                                avatarCache[p.UserId] = img
+                                if av and av.Parent then av.Image = img end
+                            end
+                        end)
+                    end
+
+                    local distText = ""
+                    if not isSelf and myPos and p.Character then
+                        local r = p.Character:FindFirstChild("HumanoidRootPart")
+                        if r then
+                            distText = tostring(math.floor((r.Position - myPos).Magnitude)) .. "m"
+                        end
+                    end
+
+                    mk("TextLabel", {
+                        Position = UDim2.fromOffset(27, 0),
+                        Size = UDim2.new(1, distText ~= "" and -66 or -32, 1, 0),
+                        BackgroundTransparency = 1,
+                        Text = p.DisplayName or p.Name,
+                        Font = isSelf and Enum.Font.GothamBold or Enum.Font.GothamMedium,
+                        TextSize = 11,
+                        TextColor3 = isSelf and Color3.fromRGB(238, 222, 255) or NF.TextPrimary,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                    }, row)
+
+                    if distText ~= "" then
+                        mk("TextLabel", {
+                            AnchorPoint = Vector2.new(1, 0),
+                            Position = UDim2.new(1, -6, 0, 0),
+                            Size = UDim2.fromOffset(36, 25),
+                            BackgroundTransparency = 1,
+                            Text = distText,
+                            Font = Enum.Font.Code,
+                            TextSize = 9,
+                            TextColor3 = NF.TextMuted,
+                            TextXAlignment = Enum.TextXAlignment.Right,
+                        }, row)
+                    end
+
+                    row.MouseEnter:Connect(function()
+                        row.BackgroundTransparency = isSelf and 0.55 or 0.1
+                    end)
+                    row.MouseLeave:Connect(function()
+                        row.BackgroundTransparency = isSelf and 0.72 or 0.35
+                    end)
+                    if not isSelf then
+                        row.Activated:Connect(function()
+                            if p and p.Parent and p.Character then
+                                local r = p.Character:FindFirstChild("HumanoidRootPart")
+                                if r then
+                                    teleportToLocation(r.CFrame * CFrame.new(0, 0, 3.5), p.DisplayName or p.Name)
+                                end
+                            end
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    local lastPlUpdate = 0
+    if Settings.CustomPlayerList == true then
+        setDefaultPlayerList(false)
+        task.defer(rebuildPlayerList)
+    end
+
+    local renderConn = trackConn(RunService.RenderStepped:Connect(function()
+        if not screenGui or not screenGui.Parent then return end
+        local now = os.clock()
+        fpsFrames = fpsFrames + 1
+        if (now - fpsClock) >= 0.5 then
+            currentFps = math.floor((fpsFrames / (now - fpsClock)) + 0.5)
+            fpsFrames = 0
+            fpsClock = now
+        end
+
+        wmFrame.Visible = Settings.Watermark == true
+        statsFrame.Visible = Settings.SessionStatsHUD == true
+        radarFrame.Visible = Settings.Radar2D == true
+        hpFrame.Visible = Settings.HotbarHPBar == true
+
+        local wantCustomPl = Settings.CustomPlayerList == true
+        setDefaultPlayerList(not wantCustomPl)
+        plFrame.Visible = wantCustomPl and plVisibleByTab
+        if plFrame.Visible and (now - lastPlUpdate) >= 0.65 then
+            lastPlUpdate = now
+            pcall(rebuildPlayerList)
+        end
+
+        if hpFrame.Visible then
+            local _, hum = getCharacter()
+            local hp = hum and math.max(0, hum.Health) or 0
+            local maxHp = hum and math.max(1, hum.MaxHealth) or 100
+            local targetFrac = math.clamp(hp / maxHp, 0, 1)
+            displayedHpFrac = displayedHpFrac + (targetFrac - displayedHpFrac) * 0.22
+            if math.abs(displayedHpFrac - targetFrac) < 0.002 then displayedHpFrac = targetFrac end
+            local innerW = math.max(0, hpFrame.AbsoluteSize.X - 4)
+            local px = math.floor(innerW * displayedHpFrac + 0.5)
+            if px ~= lastHpPx then
+                lastHpPx = px
+                hpFill.Size = UDim2.new(0, px, 1, -4)
+                local hpCol = targetFrac > 0.6 and NF.Green or (targetFrac > 0.3 and NF.Yellow or NF.Red)
+                hpFill.BackgroundColor3 = hpCol
+            end
+            local hpInt = math.floor(hp + 0.5)
+            local maxHpInt = math.floor(maxHp + 0.5)
+            if hpInt ~= lastHpInt or maxHpInt ~= lastMaxHpInt then
+                lastHpInt, lastMaxHpInt = hpInt, maxHpInt
+                hpText.Text = string.format("%d / %d", hpInt, maxHpInt)
+            end
+        end
+
+        if (now - lastSlowUpdate) >= 0.35 then
+            lastSlowUpdate = now
+            if wmFrame.Visible then
+                wmFps.Text = tostring(currentFps) .. " FPS"
+                wmFps.TextColor3 = currentFps >= 50 and NF.Green or (currentFps >= 30 and NF.Yellow or NF.Red)
+                local ping = 0
+                pcall(function()
+                    local net = StatsService:FindFirstChild("Network")
+                    local srv = net and net:FindFirstChild("ServerStatsItem")
+                    local dataPing = srv and srv:FindFirstChild("Data Ping")
+                    if dataPing then ping = math.floor(dataPing:GetValue()) end
+                end)
+                wmPing.Text = tostring(ping) .. " ms"
+                local allPlayers = Players:GetPlayers()
+                wmPlayers.Text = tostring(#allPlayers) .. "/" .. tostring(Players.MaxPlayers)
+
+                wmTeams.Visible = Settings.WatermarkShowTeams ~= false
+                if wmTeams.Visible then
+                    local counts = {}
+                    local colors = {}
+                    local neutralCount = 0
+                    for _, t in ipairs(Teams:GetTeams()) do
+                        counts[t.Name] = 0
+                        colors[t.Name] = t.TeamColor and t.TeamColor.Color or NF.TextSec
+                    end
+                    for _, p in ipairs(allPlayers) do
+                        if p.Team and counts[p.Team.Name] ~= nil then
+                            counts[p.Team.Name] = counts[p.Team.Name] + 1
+                        elseif p.Team then
+                            counts[p.Team.Name] = 1
+                            colors[p.Team.Name] = p.Team.TeamColor and p.Team.TeamColor.Color or NF.TextSec
+                        else
+                            neutralCount = neutralCount + 1
+                        end
+                    end
+                    local seenTeams = {}
+                    for name, cnt in pairs(counts) do
+                        if name == "Neutral" and cnt == 0 then continue end
+                        seenTeams[name] = true
+                        local b = getOrCreateTeamBadge(name, colors[name] or NF.TextSec)
+                        b.Label.Text = name .. ": " .. tostring(cnt)
+                        b.Root.Visible = true
+                    end
+                    if neutralCount > 0 then
+                        seenTeams["Neutral"] = true
+                        local b = getOrCreateTeamBadge("Neutral", NF.TextMuted)
+                        b.Label.Text = "Neutral: " .. tostring(neutralCount)
+                        b.Root.Visible = true
+                    end
+                    for name, b in pairs(teamBadges) do
+                        if not seenTeams[name] and b.Root then b.Root.Visible = false end
+                    end
+                end
+                local cSz = wmContent.AbsoluteSize
+                if cSz.X > 10 and cSz.Y > 10 then
+                    wmFrame.Size = UDim2.fromOffset(math.max(210, math.ceil(cSz.X)), math.max(28, math.ceil(cSz.Y + 2)))
+                end
+            end
+
+            if statsFrame.Visible then
+                local elapsed = math.max(0, math.floor(now - SessionStats.StartTime))
+                local hrs = math.floor(elapsed / 3600)
+                local mins = math.floor((elapsed % 3600) / 60)
+                local secs = elapsed % 60
+                statsTime.Text = hrs > 0 and string.format("%02d:%02d:%02d", hrs, mins, secs) or string.format("%02d:%02d", mins, secs)
+                statKills.Text = tostring(SessionStats.Kills)
+                statDeaths.Text = tostring(SessionStats.Deaths)
+                local kd = SessionStats.Deaths > 0 and (SessionStats.Kills / SessionStats.Deaths) or SessionStats.Kills
+                statKD.Text = string.format("%.2f", kd)
+                statHits.Text = tostring(SessionStats.Hits)
+            end
+        end
+
+        if radarFrame.Visible and (now - lastRadarUpdate) >= 0.033 then
+            lastRadarUpdate = now
+            local sz = math.clamp(tonumber(Settings.RadarSize) or 176, 120, 260)
+            if radarFrame.Size.X.Offset ~= sz then
+                radarFrame.Size = UDim2.fromOffset(sz, sz + 26)
+            end
+            local range = math.clamp(tonumber(Settings.RadarRange) or 220, 50, 800)
+            radarRangeLbl.Text = tostring(math.floor(range)) .. "m"
+            local cam = Workspace.CurrentCamera
+            local _, _, myRoot = getCharacter()
+            if cam and myRoot then
+                -- Exact camera forward/right projection onto XZ plane (forward = straight UP on radar)
+                local look = cam.CFrame.LookVector
+                local fX, fZ = look.X, look.Z
+                local fLen = math.sqrt(fX * fX + fZ * fZ)
+                if fLen < 0.001 then
+                    fX, fZ = 0, -1
+                else
+                    fX, fZ = fX / fLen, fZ / fLen
+                end
+                local rX, rZ = -fZ, fX
+                local radiusPx = (math.min(radarCanvas.AbsoluteSize.X, radarCanvas.AbsoluteSize.Y) * 0.5) - 7
+                if radiusPx < 20 then radiusPx = 60 end
+                local myPos = myRoot.Position
+                local activeSet = {}
+                local closestDist = math.huge
+                local showNames = Settings.RadarShowNames == true
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= LocalPlayer then
+                        local char = p.Character
+                        local hum = char and char:FindFirstChildOfClass("Humanoid")
+                        local root = char and char:FindFirstChild("HumanoidRootPart")
+                        if hum and root and hum.Health > 0 then
+                            activeSet[p] = true
+                            local entry = getRadarDot(p)
+                            local dx = root.Position.X - myPos.X
+                            local dz = root.Position.Z - myPos.Z
+                            local worldDist = math.sqrt(dx * dx + dz * dz)
+                            if worldDist < closestDist then closestDist = worldDist end
+                            local forward = dx * fX + dz * fZ
+                            local right = dx * rX + dz * rZ
+                            local nx = right / range
+                            local ny = -forward / range
+                            local dist = math.sqrt(nx * nx + ny * ny)
+                            local clamped = dist > 1
+                            if clamped then
+                                nx, ny = nx / dist, ny / dist
+                            end
+                            local col = (Settings.RadarTeamColors ~= false and p.Team and p.Team.TeamColor and p.Team.TeamColor.Color) or NF.AccentPurp
+                            entry.Dot.BackgroundColor3 = col
+                            entry.Dot.BackgroundTransparency = clamped and 0.45 or 0
+                            local dotSize = clamped and 7 or 10
+                            entry.Dot.Size = UDim2.fromOffset(dotSize, dotSize)
+                            entry.Dot.Position = UDim2.new(0.5, nx * radiusPx, 0.5, ny * radiusPx)
+                            if entry.LookPivot then
+                                local pLook = root.CFrame.LookVector
+                                local pFwd = pLook.X * fX + pLook.Z * fZ
+                                local pRight = pLook.X * rX + pLook.Z * rZ
+                                entry.LookPivot.Rotation = math.deg(math.atan2(pRight, pFwd))
+                                entry.LookPivot.Visible = not clamped
+                                if entry.LookTick then
+                                    entry.LookTick.BackgroundColor3 = col:Lerp(Color3.new(1, 1, 1), 0.45)
+                                end
+                            end
+                            if entry.NameLbl then
+                                entry.NameLbl.Visible = showNames and not clamped
+                                if entry.NameLbl.Visible then
+                                    entry.NameLbl.Text = string.format("%dm", math.floor(worldDist))
+                                end
+                            end
+                            entry.Dot.Visible = true
+                        end
+                    end
+                end
+                if closestDist < math.huge then
+                    radarClosestLbl.Text = string.format("%dm", math.floor(closestDist))
+                    radarClosestLbl.TextColor3 = closestDist < 35 and NF.Red or (closestDist < 90 and NF.Yellow or NF.TextSec)
+                else
+                    radarClosestLbl.Text = ""
+                end
+                for p, entry in pairs(radarDots) do
+                    if not activeSet[p] and entry.Dot then entry.Dot.Visible = false end
+                end
+            end
+        end
+    end))
+
+    -- 4. DEDICATED PLAYER JOIN / LEAVE FEED (SEPARATE FROM KILLFEED)
+    local eventFeed = mk("Frame", {
+        Name = "JoinLeaveFeed",
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 16, 1, -24),
+        Size = UDim2.fromOffset(270, 140),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+    }, screenGui)
+    mk("UIListLayout", {
+        FillDirection = Enum.FillDirection.Vertical,
+        VerticalAlignment = Enum.VerticalAlignment.Bottom,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, 5),
+    }, eventFeed)
+
+    local eventOrder = 0
+    local eventEntries = {}
+    local function pushJoinLeaveEvent(playerName, displayName, isJoin, userId)
+        if not screenGui or not screenGui.Parent then return end
+        eventOrder = eventOrder + 1
+        local accent = isJoin and NF.Green or NF.Red
+        local tag = isJoin and "JOIN" or "LEAVE"
+        local sign = isJoin and "+" or "в€’"
+
+        local pill = mk("Frame", {
+            LayoutOrder = eventOrder,
+            Size = UDim2.new(1, 0, 0, 32),
+            BackgroundColor3 = NF.BgMain,
+            BackgroundTransparency = 0.08,
+            ClipsDescendants = true,
+            BorderSizePixel = 0,
+        }, eventFeed)
+        mk("UICorner", { CornerRadius = UDim.new(0, 7) }, pill)
+        local pStroke = mk("UIStroke", { Color = accent, Thickness = 1, Transparency = 0.55 }, pill)
+        local leftBar = mk("Frame", {
+            Size = UDim2.new(0, 3, 1, 0),
+            BackgroundColor3 = accent,
+            BorderSizePixel = 0,
+        }, pill)
+        local avatarFrame = mk("Frame", {
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 9, 0.5, 0),
+            Size = UDim2.fromOffset(22, 22),
+            BackgroundColor3 = NF.BgInner,
+            BorderSizePixel = 0,
+        }, pill)
+        mk("UICorner", { CornerRadius = UDim.new(1, 0) }, avatarFrame)
+        local avatarStroke = mk("UIStroke", { Color = accent, Thickness = 1, Transparency = 0.3 }, avatarFrame)
+        local avatarImg = mk("ImageLabel", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Image = "",
+            ImageTransparency = 0,
+        }, avatarFrame)
+        mk("UICorner", { CornerRadius = UDim.new(1, 0) }, avatarImg)
+        if userId and tonumber(userId) and tonumber(userId) > 0 then
+            task.spawn(function()
+                local ok, content = pcall(function()
+                    return Players:GetUserThumbnailAsync(tonumber(userId), Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
+                end)
+                if ok and content and avatarImg and avatarImg.Parent then
+                    avatarImg.Image = content
+                end
+            end)
+        end
+        local badge = mk("TextLabel", {
+            Position = UDim2.fromOffset(37, 2),
+            Size = UDim2.new(1, -46, 0, 12),
+            BackgroundTransparency = 1,
+            Text = sign .. " " .. tag,
+            Font = Enum.Font.GothamBold,
+            TextSize = 9,
+            TextColor3 = accent,
+            TextXAlignment = Enum.TextXAlignment.Left,
+        }, pill)
+        local text = tostring(displayName or playerName)
+        if playerName and displayName and tostring(displayName) ~= tostring(playerName) then
+            text = text .. " (@" .. tostring(playerName) .. ")"
+        end
+        local nameLbl = mk("TextLabel", {
+            Position = UDim2.fromOffset(37, 13),
+            Size = UDim2.new(1, -46, 0, 15),
+            BackgroundTransparency = 1,
+            Text = text,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 11,
+            TextColor3 = NF.TextPrimary,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+        }, pill)
+
+        table.insert(eventEntries, pill)
+        while #eventEntries > 4 do
+            local old = table.remove(eventEntries, 1)
+            if old and old.Parent then pcall(function() old:Destroy() end) end
+        end
+
+        task.delay(3.8, function()
+            if not pill or not pill.Parent then return end
+            pcall(function()
+                local info = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                TweenService:Create(pill, info, { BackgroundTransparency = 1 }):Play()
+                TweenService:Create(pStroke, info, { Transparency = 1 }):Play()
+                TweenService:Create(leftBar, info, { BackgroundTransparency = 1 }):Play()
+                TweenService:Create(avatarFrame, info, { BackgroundTransparency = 1 }):Play()
+                TweenService:Create(avatarStroke, info, { Transparency = 1 }):Play()
+                TweenService:Create(avatarImg, info, { ImageTransparency = 1 }):Play()
+                TweenService:Create(badge, info, { TextTransparency = 1 }):Play()
+                TweenService:Create(nameLbl, info, { TextTransparency = 1 }):Play()
+            end)
+            task.wait(0.38)
+            if pill and pill.Parent then pcall(function() pill:Destroy() end) end
+        end)
+    end
+
+    return {
+        ScreenGui = screenGui,
+        PushJoinLeave = pushJoinLeaveEvent,
+        Unload = function()
+            if renderConn then pcall(function() renderConn:Disconnect() end) end
+            pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true) end)
+            if screenGui then pcall(function() screenGui:Destroy() end) end
+            table.clear(radarDots)
+            table.clear(teamBadges)
+            table.clear(eventEntries)
+            table.clear(avatarCache)
+        end,
+    }
 end
 
 return Nightfall
