@@ -6567,7 +6567,7 @@ function Nightfall:CreateWindow(options)
             local starBtn = Instance.new("TextButton")
             starBtn.Name = "FavoriteStar"
             starBtn.AnchorPoint = Vector2.new(1, 0.5)
-            starBtn.Position = UDim2.new(1, -68, 0.5, 0)
+            starBtn.Position = UDim2.new(1, -96, 0.5, 0)
             starBtn.Size = UDim2.fromOffset(26, 26)
             starBtn.BackgroundTransparency = 1
             starBtn.AutoButtonColor = false
@@ -6611,7 +6611,7 @@ function Nightfall:CreateWindow(options)
             groups[config.Title] = control
             for _, child in ipairs(control.Frame:GetChildren()) do
                 if child:IsA("TextLabel") then
-                    child.Size = UDim2.new(1, -152, 0, 22)
+                    child.Size = UDim2.new(1, -180, 0, 22)
                     child.TextWrapped = true
                 end
             end
@@ -6674,7 +6674,7 @@ function Nightfall:CreateWindow(options)
             control.Frame.Size = UDim2.new(1, 0, 0, 64)
             groups[config.Title] = control
             local isTopLevel = (not config.Parent) and (name ~= "Favorites")
-            local textPad = isTopLevel and -152 or -122
+            local textPad = isTopLevel and -180 or -122
             for _, child in ipairs(control.Frame:GetChildren()) do
                 if child:IsA("TextLabel") then
                     child.Size = UDim2.new(1, textPad, 0, 22)
