@@ -7863,8 +7863,8 @@ function Nightfall:CreateHUD(opts)
 
     local function addAccentTop(parent)
         local bar = mk("Frame", {
-            Size = UDim2.new(1, 0, 0, 2),
-            Position = UDim2.fromOffset(0, 0),
+            Size = UDim2.new(1, -16, 0, 2),
+            Position = UDim2.fromOffset(8, 0),
             BackgroundColor3 = NF.AccentGlow,
             BorderSizePixel = 0,
             ZIndex = 4,
