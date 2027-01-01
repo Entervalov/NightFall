@@ -2905,6 +2905,7 @@ function Nightfall:CreateWindow(options)
         end)
     end
 
+    local _uiCreateToggleCard, _uiCreateSlider, _uiCard, _uiAliases, _uiFeatureIcon, _uiCallback
     local function applySearchFilter(query)
         local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
         SearchClear.Visible = (q ~= "")
@@ -2975,103 +2976,298 @@ function Nightfall:CreateWindow(options)
         header.ZIndex = 21
         header.Parent = SearchOverlay
 
-        local maxShown = math.min(#matches, 40)
+        local maxShown = math.min(#matches, 30)
+        local favStateRef = window._favState
+        local shownToggleTitles = {}
+        local searchGroups = {}
+        local function makeSearchSettingsParent(parentTitle)
+            local owner = parentTitle and searchGroups[parentTitle]
+            if not owner then return SearchOverlay end
+            if owner.Settings then return owner.Settings end
+            local indent = Instance.new("Frame")
+            indent.Name = "FunctionSettings"
+            indent.Size = UDim2.new(1, 0, 0, 0)
+            indent.AutomaticSize = Enum.AutomaticSize.Y
+            indent.BackgroundTransparency = 0.1
+            indent.BackgroundColor3 = Color3.fromRGB(23, 19, 32)
+            indent.Visible = false
+            indent.ZIndex = 21
+            indent.LayoutOrder = owner.Frame.LayoutOrder + 1
+            indent.Parent = SearchOverlay
+            local pad = Instance.new("UIPadding")
+            pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 12), UDim.new(0, 12), UDim.new(0, 12), UDim.new(0, 12)
+            pad.Parent = indent
+            local list = Instance.new("UIListLayout")
+            list.Padding = UDim.new(0, 6)
+            list.SortOrder = Enum.SortOrder.LayoutOrder
+            list.Parent = indent
+            local arrow = Instance.new("TextButton")
+            arrow.Name = "SettingsToggle"
+            arrow.Size = UDim2.fromOffset(22, 26)
+            arrow.Position = UDim2.new(1, -84, 0.5, -13)
+            arrow.BackgroundTransparency = 1
+            arrow.Text = ">"
+            arrow.Font = Enum.Font.GothamBold
+            arrow.TextSize = 18
+            arrow.TextColor3 = THEME.TextMuted
+            arrow.ZIndex = 24
+            arrow.Parent = owner.Frame
+            arrow.Activated:Connect(function()
+                indent.Visible = not indent.Visible
+                arrow.Text = indent.Visible and "v" or ">"
+                arrow.TextColor3 = indent.Visible and THEME.AccentPurp or THEME.TextMuted
+            end)
+            local star = owner.Frame:FindFirstChild("FavoriteStar")
+            if star then star.Position = UDim2.new(1, -96, 0.5, 0) end
+            owner.Settings = indent
+            return indent
+        end
+
+        local rowOrder = 0
         for i = 1, maxShown do
             local m = matches[i]
-            local row = Instance.new("TextButton")
-            row.LayoutOrder = i
-            row.Size = UDim2.new(1, 0, 0, m.Desc ~= "" and 54 or 40)
-            row.BackgroundColor3 = THEME.BgPanel
-            row.AutoButtonColor = false
-            row.Text = ""
-            row.ZIndex = 21
-            row.Parent = SearchOverlay
-            local rc = Instance.new("UICorner")
-            rc.CornerRadius = UDim.new(0, 8)
-            rc.Parent = row
-            local rs = Instance.new("UIStroke")
-            rs.Color = THEME.Border
-            rs.Transparency = 0.45
-            rs.Parent = row
-
-            local titleLbl = Instance.new("TextLabel")
-            titleLbl.Position = UDim2.fromOffset(12, m.Desc ~= "" and 7 or 0)
-            titleLbl.Size = UDim2.new(1, -110, 0, m.Desc ~= "" and 20 or 40)
-            titleLbl.BackgroundTransparency = 1
-            titleLbl.Font = Enum.Font.Code
-            titleLbl.TextSize = 15
-            titleLbl.TextColor3 = THEME.TextPrimary
-            titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-            titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-            titleLbl.Text = m.Title
-            titleLbl.ZIndex = 22
-            titleLbl.Parent = row
-
-            if m.Desc ~= "" then
-                local descLbl = Instance.new("TextLabel")
-                descLbl.Position = UDim2.fromOffset(12, 28)
-                descLbl.Size = UDim2.new(1, -110, 0, 18)
-                descLbl.BackgroundTransparency = 1
-                descLbl.Font = Enum.Font.SourceSans
-                descLbl.TextSize = 13
-                descLbl.TextColor3 = THEME.TextSecondary
-                descLbl.TextXAlignment = Enum.TextXAlignment.Left
-                descLbl.TextTruncate = Enum.TextTruncate.AtEnd
-                descLbl.Text = m.Desc
-                descLbl.ZIndex = 22
-                descLbl.Parent = row
-            end
-
-            local tabBadge = Instance.new("TextLabel")
-            tabBadge.AnchorPoint = Vector2.new(1, 0.5)
-            tabBadge.Position = UDim2.new(1, -10, 0.5, 0)
-            tabBadge.Size = UDim2.fromOffset(82, 22)
-            tabBadge.BackgroundColor3 = THEME.PrimaryPurp
-            tabBadge.BackgroundTransparency = 0.72
-            tabBadge.Font = Enum.Font.GothamBold
-            tabBadge.TextSize = 10
-            tabBadge.TextColor3 = THEME.AccentPurp
-            tabBadge.Text = m.TabName
-            tabBadge.ZIndex = 22
-            tabBadge.Parent = row
-            local bc = Instance.new("UICorner")
-            bc.CornerRadius = UDim.new(0, 5)
-            bc.Parent = tabBadge
-
-            row.MouseEnter:Connect(function()
-                rs.Color = THEME.BorderActive
-                rs.Transparency = 0.15
-                row.BackgroundColor3 = THEME.BgPanelHover
-            end)
-            row.MouseLeave:Connect(function()
+            local spec = favStateRef and favStateRef.Specs and favStateRef.Specs[m.Title]
+            if spec and spec.Config and not shownToggleTitles[m.Title] and m.TabName ~= "Keybinds" and m.TabName ~= "Favorites" then
+                shownToggleTitles[m.Title] = true
+                rowOrder = rowOrder + 2
+                local origCtrl = spec.Control
+                local curVal = false
+                if origCtrl and origCtrl.Get then
+                    local ok, v = pcall(origCtrl.Get, origCtrl)
+                    if ok then curVal = (v == true) end
+                end
+                local iconChoice = (spec.Config.Icon and ((_uiAliases and _uiAliases[spec.Config.Icon]) or ICONS[spec.Config.Icon])) or (_uiFeatureIcon and _uiFeatureIcon(m.Title)) or ICONS.Package
+                local mirrorCtrl = _uiCreateToggleCard(
+                    SearchOverlay,
+                    m.Title,
+                    spec.Config.Desc or m.Desc or "",
+                    iconChoice,
+                    curVal,
+                    function(val)
+                        if origCtrl and origCtrl.Set then
+                            pcall(origCtrl.Set, origCtrl, val)
+                        elseif spec.Config.Callback then
+                            _uiCallback(spec.Config.Callback, val)
+                        end
+                    end
+                )
+                mirrorCtrl.Frame.LayoutOrder = rowOrder
+                mirrorCtrl.Frame.Size = UDim2.new(1, 0, 0, 64)
+                mirrorCtrl.Frame.ZIndex = 22
+                for _, desc in ipairs(mirrorCtrl.Frame:GetDescendants()) do
+                    if desc:IsA("GuiObject") then desc.ZIndex = math.max(desc.ZIndex, 22) end
+                end
+                for _, child in ipairs(mirrorCtrl.Frame:GetChildren()) do
+                    if child:IsA("TextLabel") then
+                        child.Size = UDim2.new(1, -180, 0, 22)
+                        child.TextWrapped = true
+                    end
+                end
+                -- Star button synced with Favorites
+                if favStateRef then
+                    local starBtn = Instance.new("TextButton")
+                    starBtn.Name = "FavoriteStar"
+                    starBtn.AnchorPoint = Vector2.new(1, 0.5)
+                    starBtn.Position = UDim2.new(1, -68, 0.5, 0)
+                    starBtn.Size = UDim2.fromOffset(26, 26)
+                    starBtn.BackgroundTransparency = 1
+                    starBtn.AutoButtonColor = false
+                    local isFav = favStateRef.Set[m.Title] == true
+                    starBtn.Text = isFav and "★" or "☆"
+                    starBtn.Font = Enum.Font.GothamBold
+                    starBtn.TextSize = 18
+                    starBtn.TextColor3 = isFav and THEME.AccentGlow or THEME.TextDark
+                    starBtn.ZIndex = 25
+                    starBtn.Parent = mirrorCtrl.Frame
+                    starBtn.Activated:Connect(function()
+                        favStateRef.ToggleFavorite(m.Title)
+                        local nowFav = favStateRef.Set[m.Title] == true
+                        starBtn.Text = nowFav and "★" or "☆"
+                        starBtn.TextColor3 = nowFav and THEME.AccentGlow or THEME.TextDark
+                    end)
+                end
+                searchGroups[m.Title] = mirrorCtrl
+                -- Inline sub-settings drawer right inside SearchOverlay
+                if spec.Children and #spec.Children > 0 and favStateRef and favStateRef.FavTab then
+                    local subParent = makeSearchSettingsParent(m.Title)
+                    for _, childSpec in ipairs(spec.Children) do
+                        local cc = {}
+                        for k, v in pairs(childSpec.Config) do cc[k] = v end
+                        cc.Parent = nil
+                        local ref = childSpec.RefControl
+                        if childSpec.Type == "Toggle" then
+                            if ref and ref.Get then
+                                local ok, v = pcall(ref.Get, ref)
+                                if ok then cc.Value = (v == true) end
+                            end
+                            local subIcon = (cc.Icon and ((_uiAliases and _uiAliases[cc.Icon]) or ICONS[cc.Icon])) or (_uiFeatureIcon and _uiFeatureIcon(cc.Title)) or ICONS.Package
+                            local subCtrl = _uiCreateToggleCard(subParent, cc.Title, cc.Desc or "", subIcon, cc.Value == true, function(val)
+                                if ref and ref.Set then pcall(ref.Set, ref, val) end
+                            end)
+                            subCtrl.Frame.Size = UDim2.new(1, 0, 0, 58)
+                            for _, d in ipairs(subCtrl.Frame:GetDescendants()) do
+                                if d:IsA("GuiObject") then d.ZIndex = math.max(d.ZIndex, 23) end
+                            end
+                        elseif childSpec.Type == "Slider" then
+                            local range = cc.Value or {}
+                            local minimum = tonumber(range.Min) or 0
+                            local maximum = math.max(minimum + 0.000001, tonumber(range.Max) or 100)
+                            local curNum = tonumber(range.Default) or minimum
+                            if ref and ref.Get then
+                                local ok, v = pcall(ref.Get, ref)
+                                if ok and tonumber(v) then curNum = tonumber(v) end
+                            end
+                            local frame = _uiCard(subParent, cc, cc.Desc and 106 or 78)
+                            for _, d in ipairs(frame:GetDescendants()) do
+                                if d:IsA("GuiObject") then d.ZIndex = math.max(d.ZIndex, 23) end
+                            end
+                            frame.ZIndex = 22
+                            local holder = Instance.new("Frame")
+                            holder.BackgroundTransparency = 1
+                            holder.Size = UDim2.new(1, 0, 0, 34)
+                            holder.Position = UDim2.new(0, 0, 1, -40)
+                            holder.ZIndex = 23
+                            holder.Parent = frame
+                            _uiCreateSlider(holder, "", minimum, maximum, math.clamp(curNum, minimum, maximum), function(v)
+                                if ref and ref.Set then pcall(ref.Set, ref, v) end
+                            end, cc.Step)
+                        elseif childSpec.Type == "Dropdown" then
+                            local vals = cc.Values or {}
+                            local curPick = cc.Value
+                            if ref and ref.Get then
+                                local ok, v = pcall(ref.Get, ref)
+                                if ok and v ~= nil then curPick = v end
+                            end
+                            local df = _uiCard(subParent, cc, cc.Desc and 92 or 66)
+                            df.ZIndex = 22
+                            local pickIdx = 1
+                            for idx, vv in ipairs(vals) do
+                                if vv == curPick then pickIdx = idx; break end
+                            end
+                            local cycleBtn = Instance.new("TextButton")
+                            cycleBtn.Size = UDim2.fromOffset(145, 28)
+                            cycleBtn.Position = UDim2.new(1, -155, 0, 10)
+                            cycleBtn.BackgroundColor3 = THEME.BgInner
+                            cycleBtn.TextColor3 = THEME.TextPrimary
+                            cycleBtn.Font = Enum.Font.Code
+                            cycleBtn.TextSize = 12
+                            cycleBtn.Text = tostring(curPick or vals[1] or "None") .. "  ▾"
+                            cycleBtn.ZIndex = 24
+                            cycleBtn.Parent = df
+                            local ccorn = Instance.new("UICorner")
+                            ccorn.CornerRadius = UDim.new(0, 6)
+                            ccorn.Parent = cycleBtn
+                            local cstr = Instance.new("UIStroke")
+                            cstr.Color = THEME.Border
+                            cstr.Transparency = 0.45
+                            cstr.Parent = cycleBtn
+                            cycleBtn.Activated:Connect(function()
+                                if #vals == 0 then return end
+                                pickIdx = (pickIdx % #vals) + 1
+                                local nextVal = vals[pickIdx]
+                                cycleBtn.Text = tostring(nextVal) .. "  ▾"
+                                if ref and ref.Set then pcall(ref.Set, ref, nextVal) end
+                            end)
+                        end
+                    end
+                end
+            else
+                rowOrder = rowOrder + 2
+                local row = Instance.new("TextButton")
+                row.LayoutOrder = rowOrder
+                row.Size = UDim2.new(1, 0, 0, m.Desc ~= "" and 54 or 40)
+                row.BackgroundColor3 = THEME.BgPanel
+                row.AutoButtonColor = false
+                row.Text = ""
+                row.ZIndex = 21
+                row.Parent = SearchOverlay
+                local rc = Instance.new("UICorner")
+                rc.CornerRadius = UDim.new(0, 8)
+                rc.Parent = row
+                local rs = Instance.new("UIStroke")
                 rs.Color = THEME.Border
                 rs.Transparency = 0.45
-                row.BackgroundColor3 = THEME.BgPanel
-            end)
-            row.Activated:Connect(function()
-                SearchInput.Text = ""
-                SearchOverlay.Visible = false
-                clearSearchResults()
-                if chooseTabFn then
-                    chooseTabFn(m.TabData)
-                elseif m.TabData and m.TabData.Page then
-                    for _, td in pairs(tabs) do td.Page.Visible = (td == m.TabData) end
-                    activeTab = m.TabData
+                rs.Parent = row
+
+                local titleLbl = Instance.new("TextLabel")
+                titleLbl.Position = UDim2.fromOffset(12, m.Desc ~= "" and 7 or 0)
+                titleLbl.Size = UDim2.new(1, -110, 0, m.Desc ~= "" and 20 or 40)
+                titleLbl.BackgroundTransparency = 1
+                titleLbl.Font = Enum.Font.Code
+                titleLbl.TextSize = 15
+                titleLbl.TextColor3 = THEME.TextPrimary
+                titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+                titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                titleLbl.Text = m.Title
+                titleLbl.ZIndex = 22
+                titleLbl.Parent = row
+
+                if m.Desc ~= "" then
+                    local descLbl = Instance.new("TextLabel")
+                    descLbl.Position = UDim2.fromOffset(12, 28)
+                    descLbl.Size = UDim2.new(1, -110, 0, 18)
+                    descLbl.BackgroundTransparency = 1
+                    descLbl.Font = Enum.Font.SourceSans
+                    descLbl.TextSize = 13
+                    descLbl.TextColor3 = THEME.TextSecondary
+                    descLbl.TextXAlignment = Enum.TextXAlignment.Left
+                    descLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                    descLbl.Text = m.Desc
+                    descLbl.ZIndex = 22
+                    descLbl.Parent = row
                 end
-                task.delay(0.08, function()
-                    if m.TabData and m.TabData.Page and m.Card and m.Card.Parent then
-                        if m.ParentSection and m.ParentSection.Parent then
-                            m.ParentSection.Visible = true
-                        end
-                        if m.Card.Parent.Name == "FunctionSettings" then
-                            m.Card.Parent.Visible = true
-                        end
-                        local relY = m.Card.AbsolutePosition.Y - m.TabData.Page.AbsolutePosition.Y + m.TabData.Page.CanvasPosition.Y - 24
-                        m.TabData.Page.CanvasPosition = Vector2.new(0, math.max(0, relY))
-                        flashCardHighlight(m.Card)
-                    end
+
+                local tabBadge = Instance.new("TextLabel")
+                tabBadge.AnchorPoint = Vector2.new(1, 0.5)
+                tabBadge.Position = UDim2.new(1, -10, 0.5, 0)
+                tabBadge.Size = UDim2.fromOffset(82, 22)
+                tabBadge.BackgroundColor3 = THEME.PrimaryPurp
+                tabBadge.BackgroundTransparency = 0.72
+                tabBadge.Font = Enum.Font.GothamBold
+                tabBadge.TextSize = 10
+                tabBadge.TextColor3 = THEME.AccentPurp
+                tabBadge.Text = m.TabName
+                tabBadge.ZIndex = 22
+                tabBadge.Parent = row
+                local bc = Instance.new("UICorner")
+                bc.CornerRadius = UDim.new(0, 5)
+                bc.Parent = tabBadge
+
+                row.MouseEnter:Connect(function()
+                    rs.Color = THEME.BorderActive
+                    rs.Transparency = 0.15
+                    row.BackgroundColor3 = THEME.BgPanelHover
                 end)
-            end)
+                row.MouseLeave:Connect(function()
+                    rs.Color = THEME.Border
+                    rs.Transparency = 0.45
+                    row.BackgroundColor3 = THEME.BgPanel
+                end)
+                row.Activated:Connect(function()
+                    SearchInput.Text = ""
+                    SearchOverlay.Visible = false
+                    clearSearchResults()
+                    if chooseTabFn then
+                        chooseTabFn(m.TabData)
+                    elseif m.TabData and m.TabData.Page then
+                        for _, td in pairs(tabs) do td.Page.Visible = (td == m.TabData) end
+                        activeTab = m.TabData
+                    end
+                    task.delay(0.08, function()
+                        if m.TabData and m.TabData.Page and m.Card and m.Card.Parent then
+                            if m.ParentSection and m.ParentSection.Parent then
+                                m.ParentSection.Visible = true
+                            end
+                            if m.Card.Parent.Name == "FunctionSettings" then
+                                m.Card.Parent.Visible = true
+                            end
+                            local relY = m.Card.AbsolutePosition.Y - m.TabData.Page.AbsolutePosition.Y + m.TabData.Page.CanvasPosition.Y - 24
+                            m.TabData.Page.CanvasPosition = Vector2.new(0, math.max(0, relY))
+                            flashCardHighlight(m.Card)
+                        end
+                    end)
+                end)
+            end
         end
     end
     local _searchSeq = 0
@@ -6050,6 +6246,8 @@ function Nightfall:CreateWindow(options)
     local function featureIcon(title)
         return featureIcons[(title or ""):lower():gsub("[^%w]", "")]
     end
+    _uiAliases = aliases
+    _uiFeatureIcon = featureIcon
 
     local function callback(fn, ...)
         if not fn then
@@ -6060,6 +6258,7 @@ function Nightfall:CreateWindow(options)
             warn("NightFall callback: " .. tostring(message))
         end
     end
+    _uiCallback = callback
 
     local function text(parent, value, size)
         local label = Instance.new("TextLabel")
@@ -6114,6 +6313,9 @@ function Nightfall:CreateWindow(options)
         end
         return frame, title
     end
+    _uiCard = card
+    _uiCreateToggleCard = createToggleCard
+    _uiCreateSlider = createSlider
 
     local function choose(data)
         for _, tab in pairs(tabs) do
@@ -8294,6 +8496,7 @@ function Nightfall:CreateHUD(opts)
 
     local StarterGui = game:GetService("StarterGui")
     local avatarCache = {}
+    local friendCache = {}
     local plVisibleByTab = true
     local lastDefaultPlState = nil
     local function setDefaultPlayerList(enabled)
@@ -8604,6 +8807,38 @@ function Nightfall:CreateHUD(opts)
                         Image = avatarCache[p.UserId] or "",
                     }, row)
                     mk("UICorner", { CornerRadius = UDim.new(1, 0) }, av)
+                    local friendIcon = nil
+                    if not isSelf and p.UserId and p.UserId > 0 then
+                        friendIcon = mk("ImageLabel", {
+                            AnchorPoint = Vector2.new(1, 0.5),
+                            Position = UDim2.new(1, -46, 0.5, 0),
+                            Size = UDim2.fromOffset(13, 13),
+                            BackgroundTransparency = 1,
+                            Image = "rbxassetid://10747373176",
+                            ImageColor3 = NF.Green,
+                            Visible = friendCache[p.UserId] == true,
+                            ZIndex = 4,
+                        }, row)
+                        local avStroke = mk("UIStroke", {
+                            Color = NF.Green,
+                            Thickness = 1.2,
+                            Transparency = 0.2,
+                            Enabled = friendCache[p.UserId] == true,
+                        }, av)
+                        if friendCache[p.UserId] == nil then
+                            friendCache[p.UserId] = false
+                            task.spawn(function()
+                                local ok, isFr = pcall(function()
+                                    return LocalPlayer:IsFriendsWith(p.UserId)
+                                end)
+                                if ok and isFr then
+                                    friendCache[p.UserId] = true
+                                    if friendIcon and friendIcon.Parent then friendIcon.Visible = true end
+                                    if avStroke and avStroke.Parent then avStroke.Enabled = true end
+                                end
+                            end)
+                        end
+                    end
                     if not avatarCache[p.UserId] and p.UserId and p.UserId > 0 then
                         task.spawn(function()
                             local ok, img = pcall(function()
@@ -9043,6 +9278,7 @@ function Nightfall:CreateHUD(opts)
             table.clear(teamBadges)
             table.clear(eventEntries)
             table.clear(avatarCache)
+            table.clear(friendCache)
         end,
     }
 end
