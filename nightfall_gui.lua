@@ -8398,6 +8398,36 @@ function Nightfall:CreateHUD(opts)
         setPlayerListAnimated(false)
     end)
 
+    do
+        local plDragging, plDragStart, plStartPos = false, nil, nil
+        trackConn(plHeader.InputBegan:Connect(function(input)
+            if plAnimating then return end
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                plDragging = true
+                plDragStart = input.Position
+                plStartPos = plFrame.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then plDragging = false end
+                end)
+            end
+        end))
+        trackConn(UserInputService.InputChanged:Connect(function(input)
+            if not plDragging then return end
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                local delta = input.Position - plDragStart
+                local nextPos = UDim2.new(plStartPos.X.Scale, plStartPos.X.Offset + delta.X, plStartPos.Y.Scale, plStartPos.Y.Offset + delta.Y)
+                plFrame.Position = nextPos
+                plRestPos = nextPos
+                plHiddenPos = UDim2.new(1, plFrame.AbsoluteSize.X + 40, nextPos.Y.Scale, nextPos.Y.Offset)
+            end
+        end))
+        trackConn(UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                plDragging = false
+            end
+        end))
+    end
+
     local plGrip = mk("TextButton", {
         Name = "PlayerListResizeGrip",
         AnchorPoint = Vector2.new(0, 1),
