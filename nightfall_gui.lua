@@ -5456,7 +5456,7 @@ function Nightfall:CreateWindow(options)
                 return
             end
             status.Text = "Ready"
-            progress.Completed:Wait()
+            task.wait(0.26)
             if not ScreenGui.Parent then
                 return
             end
@@ -5479,7 +5479,7 @@ function Nightfall:CreateWindow(options)
                     }):Play()
                 end
             end
-            close.Completed:Wait()
+            task.wait(0.2)
             loading:Destroy()
             if not ScreenGui.Parent then
                 return
