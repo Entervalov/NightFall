@@ -2905,7 +2905,7 @@ function Nightfall:CreateWindow(options)
         end)
     end
 
-    local _uiCreateToggleCard, _uiCreateSlider, _uiCard, _uiAliases, _uiFeatureIcon, _uiCallback
+    local _uiCreateToggleCard, _uiCreateSlider, _uiCard, _uiAliases, _uiFeatureIcon, _uiCallback, _uiWindow
     local function applySearchFilter(query)
         local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
         SearchClear.Visible = (q ~= "")
@@ -2977,7 +2977,7 @@ function Nightfall:CreateWindow(options)
         header.Parent = SearchOverlay
 
         local maxShown = math.min(#matches, 30)
-        local favStateRef = window._favState
+        local favStateRef = _uiWindow and _uiWindow._favState
         local shownToggleTitles = {}
         local searchGroups = {}
         local function makeSearchSettingsParent(parentTitle)
@@ -5898,6 +5898,7 @@ function Nightfall:CreateWindow(options)
     end
 
     local window = {}
+    _uiWindow = window
     do
         local bubble = Instance.new("TextButton")
         bubble.Name = "NightFallOrb"
